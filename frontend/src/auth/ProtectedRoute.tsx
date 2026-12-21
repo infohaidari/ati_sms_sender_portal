@@ -8,7 +8,10 @@ export function ProtectedRoute() {
   if (loading) {
     return (
       <div className="boot-screen">
-        <div className="boot-card">در حال بارگذاری...</div>
+        <div className="boot-card">
+          <span className="spinner" aria-hidden="true" />
+          <span>در حال بارگذاری...</span>
+        </div>
       </div>
     )
   }

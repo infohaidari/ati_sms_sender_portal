@@ -62,7 +62,7 @@ export function SettingsPage() {
       setBranding(data)
       setPreview(data.logo_url)
       setLogoFile(null)
-      setMessage('تنظیمات ذخیره شد.')
+      setMessage('تنظیمات با موفقیت ذخیره شد.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ذخیره تنظیمات انجام نشد.')
     } finally {
@@ -73,9 +73,11 @@ export function SettingsPage() {
   if (!loaded) {
     return (
       <section className="inner-page">
-        <div className="inner-card">
-          <h2>تنظیمات</h2>
-          <p>در حال خواندن تنظیمات...</p>
+        <div className="panel-card">
+          <div className="user-meta">
+            <span className="spinner" aria-hidden="true" />
+            <span>در حال خواندن تنظیمات...</span>
+          </div>
         </div>
       </section>
     )
@@ -83,47 +85,127 @@ export function SettingsPage() {
 
   return (
     <section className="inner-page">
-      <form className="inner-card settings-form" onSubmit={(e) => void onSubmit(e)}>
-        <h2>تنظیمات</h2>
-        <p>نام، مشخصات و آرم موسسه در صفحه ورود و بالای برنامه از همین بخش خوانده می‌شود.</p>
-        {error ? <div className="alert">{error}</div> : null}
-        {message ? <div className="alert success">{message}</div> : null}
+      <div className="page-header">
+        <div>
+          <nav className="page-breadcrumb" aria-label="مسیر صفحه">
+            <Link to="/">صفحه اصلی</Link>
+            <span aria-hidden="true">/</span>
+            <span>تنظیمات</span>
+          </nav>
+          <h2>تنظیمات موسسه</h2>
+          <p>نام، مشخصات و آرم موسسه در صفحه ورود و بالای برنامه از همین بخش خوانده می‌شود.</p>
+        </div>
+      </div>
 
-        <div className="logo-preview-row">
-          {preview ? <img src={preview} alt="پیش‌نمایش آرم" /> : <div className="login-logo placeholder" />}
+      <div className="settings-layout">
+        <form className="panel-card" onSubmit={(e) => void onSubmit(e)}>
+          {error ? (
+            <div className="alert" role="alert">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <line x1="12" y1="8" x2="12" y2="12" />
+                <line x1="12" y1="16" x2="12.01" y2="16" />
+              </svg>
+              <span>{error}</span>
+            </div>
+          ) : null}
+
+          {message ? (
+            <div className="alert success" role="status">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                <polyline points="22 4 12 14.01 9 11.01" />
+              </svg>
+              <span>{message}</span>
+            </div>
+          ) : null}
+
+          <div className="logo-upload-area">
+            <div className="logo-upload-preview">
+              {preview ? (
+                <img src={preview} alt="پیش‌نمایش آرم" />
+              ) : (
+                <div className="logo-placeholder" style={{ width: '100%', height: '100%', borderRadius: 10 }} />
+              )}
+            </div>
+            <div className="logo-upload-controls">
+              <span className="field-label">آرم موسسه</span>
+              <label className="file-trigger">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+                <span>{logoFile ? logoFile.name : 'انتخاب تصویر جدید'}</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  onChange={(e) => setLogoFile(e.target.files?.[0] ?? null)}
+                />
+              </label>
+              <span className="logo-upload-hint">
+                فرمت‌های مجاز: PNG، JPG، WEBP یا SVG · حداکثر ۲ مگابایت
+              </span>
+            </div>
+          </div>
+
           <label className="field">
-            <span>آرم موسسه</span>
+            <span className="field-label">نام موسسه</span>
             <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/svg+xml"
-              onChange={(e) => setLogoFile(e.target.files?.[0] ?? null)}
+              id="org_name"
+              className="input-control"
+              value={orgName}
+              onChange={(e) => setOrgName(e.target.value)}
             />
           </label>
-        </div>
 
-        <label className="field">
-          <span>نام موسسه</span>
-            <input id="org_name" value={orgName} onChange={(e) => setOrgName(e.target.value)} />
-        </label>
-        <label className="field">
-          <span>مشخصات موسسه</span>
-          <input
-            id="org_details"
-            value={orgDetails}
-            onChange={(e) => setOrgDetails(e.target.value)}
-            placeholder="مثلاً پورتال ارسال پیامک"
-          />
-        </label>
+          <label className="field">
+            <span className="field-label">مشخصات موسسه</span>
+            <input
+              id="org_details"
+              className="input-control"
+              value={orgDetails}
+              onChange={(e) => setOrgDetails(e.target.value)}
+              placeholder="مثلاً پورتال ارسال پیامک"
+            />
+          </label>
 
-        <div className="form-actions">
-          <button className="btn btn-primary" type="submit" disabled={saving}>
-            {saving ? 'در حال ذخیره...' : 'ذخیره تنظیمات'}
-          </button>
-          <Link className="btn btn-ghost" to="/">
-            بازگشت به صفحه اصلی
-          </Link>
-        </div>
-      </form>
+          <div className="form-actions">
+            <button className="btn btn-primary" type="submit" disabled={saving}>
+              {saving ? 'در حال ذخیره...' : 'ذخیره تنظیمات'}
+            </button>
+            <Link className="btn btn-secondary" to="/">
+              بازگشت به صفحه اصلی
+            </Link>
+          </div>
+        </form>
+
+        <aside className="panel-card">
+          <h3>پیش‌نمایش زنده</h3>
+          <div className="preview-frame">
+            <div className="preview-topbar">
+              {preview ? (
+                <img src={preview} alt="" />
+              ) : (
+                <span className="preview-fallback logo-placeholder" />
+              )}
+              <div>
+                <strong>{orgName.trim() || 'نام موسسه'}</strong>
+                <span>{orgDetails.trim() || 'پورتال ارسال پیامک'}</span>
+              </div>
+            </div>
+            <div className="preview-body">
+              {preview ? (
+                <img src={preview} alt="" />
+              ) : (
+                <span className="preview-fallback-lg logo-placeholder" />
+              )}
+              <strong>{orgName.trim() || 'نام موسسه'}</strong>
+              <span>{orgDetails.trim() || 'ورود به پورتال ارسال پیامک'}</span>
+            </div>
+          </div>
+        </aside>
+      </div>
     </section>
   )
 }
