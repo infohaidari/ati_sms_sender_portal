@@ -1,0 +1,64 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AuthProvider } from './auth/AuthContext'
+import { ProtectedRoute } from './auth/ProtectedRoute'
+import { AppShell } from './layout/AppShell'
+import { HomePage } from './pages/Home'
+import { LoginPage } from './pages/Login'
+import { PlaceholderPage } from './pages/PlaceholderPage'
+import { SettingsPage } from './pages/Settings'
+import { routerBasename } from './utils/baseUrl'
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter basename={routerBasename()}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route element={<ProtectedRoute />}>
+            <Route element={<AppShell />}>
+              <Route path="/" element={<HomePage />} />
+              <Route
+                path="/send"
+                element={
+                  <PlaceholderPage
+                    title="ارسال پیامک"
+                    description="از این بخش پیامک برای مخاطبان ارسال می‌شود."
+                  />
+                }
+              />
+              <Route
+                path="/contacts"
+                element={
+                  <PlaceholderPage
+                    title="دفترچه تلفن"
+                    description="از این بخش مخاطبان و شماره‌ها نگهداری می‌شوند."
+                  />
+                }
+              />
+              <Route
+                path="/reports"
+                element={
+                  <PlaceholderPage
+                    title="گزارش پیامک‌های ارسالی"
+                    description="از این بخش تاریخچه پیامک‌های ارسال‌شده مشاهده می‌شود."
+                  />
+                }
+              />
+              <Route
+                path="/users"
+                element={
+                  <PlaceholderPage
+                    title="کاربران"
+                    description="از این بخش کاربران پورتال مدیریت می‌شوند."
+                  />
+                }
+              />
+              <Route path="/settings" element={<SettingsPage />} />
+            </Route>
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  )
+}

@@ -1,0 +1,9 @@
+RewriteEngine On
+RewriteBase /ati_sms_sender_portal/ati_sms_sender_portal/
+
+RewriteRule ^api(/|$) - [L]
+RewriteRule ^uploads(/|$) - [L]
+RewriteRule ^dist(/|$) - [L]
+
+RewriteRule ^$ dist/ [L]
+RewriteRule ^(.*)$ dist/$1 [L]

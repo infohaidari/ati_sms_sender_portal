@@ -1,0 +1,181 @@
+<?php
+declare(strict_types=1);
+
+date_default_timezone_set('Asia/Tehran');
+
+header('Access-Control-Allow-Origin: *');
+header('Access-Control-Allow-Headers: Authorization, Content-Type');
+header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+header('Content-Type: application/json; charset=utf-8');
+
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    http_response_code(204);
+    exit;
+}
+
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+
+function json_ok(array $data = [], int $status = 200): never
+{
+    http_response_code($status);
+    echo json_encode(['result' => 'ok', 'data' => $data], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+function json_error(string $message, int $status = 400, string $code = 'error'): never
+{
+    http_response_code($status);
+    echo json_encode([
+        'result' => 'error',
+        'data' => [
+            'message' => $message,
+            'code' => $code,
+        ],
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+function db(): mysqli
+{
+    static $conn = null;
+    if ($conn instanceof mysqli) {
+        return $conn;
+    }
+
+    $cfg = require dirname(__DIR__) . '/config/db.php';
+    $conn = new mysqli(
+        $cfg['host'],
+        $cfg['user'],
+        $cfg['pass'],
+        $cfg['name'],
+        (int) $cfg['port']
+    );
+    $conn->set_charset($cfg['charset']);
+    return $conn;
+}
+
+function read_json_body(): array
+{
+    $raw = file_get_contents('php://input');
+    if ($raw === false || trim($raw) === '') {
+        return [];
+    }
+    $decoded = json_decode($raw, true);
+    return is_array($decoded) ? $decoded : [];
+}
+
+function request_value(string $key, array $json = []): string
+{
+    if (isset($_POST[$key])) {
+        return trim((string) $_POST[$key]);
+    }
+    if (isset($json[$key])) {
+        return trim((string) $json[$key]);
+    }
+    if (isset($_GET[$key])) {
+        return trim((string) $_GET[$key]);
+    }
+    return '';
+}
+
+function bearer_token(): ?string
+{
+    $header = $_SERVER['HTTP_AUTHORIZATION']
+        ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
+        ?? '';
+
+    if ($header === '' && function_exists('apache_request_headers')) {
+        $headers = apache_request_headers();
+        foreach ($headers as $name => $value) {
+            if (strcasecmp((string) $name, 'Authorization') === 0) {
+                $header = (string) $value;
+                break;
+            }
+        }
+    }
+
+    if (preg_match('/Bearer\s+(\S+)/i', $header, $m)) {
+        return $m[1];
+    }
+    return null;
+}
+
+function app_base_url(): string
+{
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || ((int) ($_SERVER['SERVER_PORT'] ?? 80) === 443);
+    $scheme = $https ? 'https' : 'http';
+    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $script = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+    $apiPos = strpos($script, '/api/');
+    $base = $apiPos === false ? rtrim(dirname($script), '/') : substr($script, 0, $apiPos);
+    return $scheme . '://' . $host . $base;
+}
+
+function public_file_url(string $relativePath): string
+{
+    $relativePath = ltrim(str_replace('\\', '/', $relativePath), '/');
+    return app_base_url() . '/' . $relativePath;
+}
+
+function current_user(): array
+{
+    $token = bearer_token();
+    if ($token === null || $token === '') {
+        json_error('نشست شما معتبر نیست. دوباره وارد شوید.', 401, 'unauthorized');
+    }
+
+    $hash = hash('sha256', $token);
+    $stmt = db()->prepare(
+        'SELECT u.id, u.username, u.full_name, u.is_active, s.id AS session_id
+         FROM sessions s
+         INNER JOIN users u ON u.id = s.user_id
+         WHERE s.token_hash = ? AND s.expires_at > NOW()
+         LIMIT 1'
+    );
+    $stmt->bind_param('s', $hash);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    if (!$row) {
+        json_error('نشست شما منقضی شده است. دوباره وارد شوید.', 401, 'unauthorized');
+    }
+    if ((int) $row['is_active'] !== 1) {
+        json_error('حساب کاربری شما غیرفعال است.', 403, 'inactive');
+    }
+
+    return [
+        'id' => (int) $row['id'],
+        'username' => $row['username'],
+        'full_name' => $row['full_name'],
+        'session_id' => (int) $row['session_id'],
+    ];
+}
+
+function load_settings(): array
+{
+    $result = db()->query('SELECT org_name, org_details, logo_path FROM settings WHERE id = 1 LIMIT 1');
+    $row = $result->fetch_assoc();
+    if (!$row) {
+        return [
+            'org_name' => 'موسسه آتیه سازان',
+            'org_details' => 'پورتال ارسال پیامک',
+            'logo_path' => 'uploads/logo/default.svg',
+        ];
+    }
+    return $row;
+}
+
+function branding_payload(array $settings): array
+{
+    $logoPath = $settings['logo_path'] ?: 'uploads/logo/default.svg';
+    $absolute = dirname(__DIR__, 2) . '/' . ltrim($logoPath, '/');
+    $version = is_file($absolute) ? (string) filemtime($absolute) : (string) time();
+
+    return [
+        'org_name' => $settings['org_name'],
+        'org_details' => $settings['org_details'],
+        'logo_url' => public_file_url($logoPath) . '?v=' . $version,
+    ];
+}

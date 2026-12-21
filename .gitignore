@@ -1,0 +1,6 @@
+node_modules/
+frontend/node_modules/
+frontend/dist/
+uploads/logo/custom.*
+.DS_Store
+Thumbs.db
