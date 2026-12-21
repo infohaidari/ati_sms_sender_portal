@@ -41,10 +41,18 @@ interface StoredSettings {
   logo_path: string;
 }
 
+interface StoredSmsSettings {
+  txt_sms_user_name_maktabsoft: string;
+  txt_sms_password_maktabsoft: string;
+  txt_sms_source_maktabsoft: string;
+  txt_sms_url_send_maktabsoft: string;
+}
+
 interface PortalState {
   users: StoredUser[];
   sessions: StoredSession[];
   settings: StoredSettings;
+  sms: StoredSmsSettings;
   nextSessionId: number;
   nextUserId: number;
 }
@@ -73,6 +81,12 @@ function createDefaultState(): PortalState {
       org_name: 'موسسه آتیه سازان',
       org_details: 'پورتال ارسال پیامک',
       logo_path: 'uploads/logo/default.svg',
+    },
+    sms: {
+      txt_sms_user_name_maktabsoft: '',
+      txt_sms_password_maktabsoft: '',
+      txt_sms_source_maktabsoft: '',
+      txt_sms_url_send_maktabsoft: 'http://api.payamak-panel.com/post/send.asmx',
     },
     nextSessionId: 1,
     nextUserId: 2,
@@ -138,10 +152,15 @@ function loadState(): PortalState {
       .map((user) => normalizeUser(user))
       .filter((user): user is StoredUser => user !== null);
     const maxUserId = users.reduce((max, user) => Math.max(max, user.id), 0);
+    const defaults = createDefaultState();
     return {
       users,
       sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
       settings: parsed.settings,
+      sms: {
+        ...defaults.sms,
+        ...(parsed.sms || {}),
+      },
       nextSessionId: typeof parsed.nextSessionId === 'number' ? parsed.nextSessionId : 1,
       nextUserId:
         typeof parsed.nextUserId === 'number' ? parsed.nextUserId : Math.max(2, maxUserId + 1),
@@ -398,7 +417,10 @@ async function startServer() {
       return;
     }
 
-    jsonOk(res, brandingPayload(req, state.settings));
+    jsonOk(res, {
+      institute: brandingPayload(req, state.settings),
+      sms: state.sms,
+    });
   });
 
   // POST /api/settings.php
@@ -411,20 +433,55 @@ async function startServer() {
 
     try {
       const contentType = String(req.headers['content-type'] || '');
+      const body = (req.body || {}) as Record<string, unknown>;
+      let action = typeof req.query.action === 'string' ? req.query.action.trim() : '';
       let orgName = '';
-      let orgDetails = '';
       let logoFile: {filename: string; contentType: string; data: Buffer} | undefined;
+      let smsFields: Record<string, string> = {};
 
       if (contentType.includes('multipart/form-data')) {
         const raw = await readRawBody(req, 4 * 1024 * 1024);
         const parsed = parseMultipart(raw, contentType);
+        action = (parsed.fields.action || action).trim();
         orgName = (parsed.fields.org_name || '').trim();
-        orgDetails = (parsed.fields.org_details || '').trim();
         logoFile = parsed.files.logo;
       } else {
-        const body = (req.body || {}) as Record<string, unknown>;
+        action = String(body.action ?? action).trim();
         orgName = String(body.org_name ?? '').trim();
-        orgDetails = String(body.org_details ?? '').trim();
+        smsFields = {
+          txt_sms_user_name_maktabsoft: String(body.txt_sms_user_name_maktabsoft ?? '').trim(),
+          txt_sms_password_maktabsoft: String(body.txt_sms_password_maktabsoft ?? ''),
+          txt_sms_source_maktabsoft: String(body.txt_sms_source_maktabsoft ?? '').trim(),
+          txt_sms_url_send_maktabsoft: String(body.txt_sms_url_send_maktabsoft ?? '').trim(),
+        };
+      }
+
+      if (action === 'save_sms') {
+        if (!smsFields.txt_sms_user_name_maktabsoft) {
+          jsonError(res, 'نام کاربری پنل ملی‌پیامک را وارد کنید.', 422, 'validation');
+          return;
+        }
+        if (!smsFields.txt_sms_password_maktabsoft) {
+          jsonError(res, 'رمز عبور پنل ملی‌پیامک را وارد کنید.', 422, 'validation');
+          return;
+        }
+        if (!smsFields.txt_sms_source_maktabsoft) {
+          jsonError(res, 'شماره مبدا را وارد کنید.', 422, 'validation');
+          return;
+        }
+        state.sms = {
+          txt_sms_user_name_maktabsoft: smsFields.txt_sms_user_name_maktabsoft,
+          txt_sms_password_maktabsoft: smsFields.txt_sms_password_maktabsoft,
+          txt_sms_source_maktabsoft: smsFields.txt_sms_source_maktabsoft,
+          txt_sms_url_send_maktabsoft:
+            smsFields.txt_sms_url_send_maktabsoft || 'http://api.payamak-panel.com/post/send.asmx',
+        };
+        saveState(state);
+        jsonOk(res, {
+          institute: brandingPayload(req, state.settings),
+          sms: state.sms,
+        });
+        return;
       }
 
       if (!orgName) {
@@ -433,10 +490,6 @@ async function startServer() {
       }
       if (orgName.length > 160) {
         jsonError(res, 'نام موسسه طولانی است.', 422, 'validation');
-        return;
-      }
-      if (orgDetails.length > 255) {
-        jsonError(res, 'مشخصات موسسه طولانی است.', 422, 'validation');
         return;
       }
 
@@ -469,12 +522,15 @@ async function startServer() {
 
       state.settings = {
         org_name: orgName,
-        org_details: orgDetails,
+        org_details: state.settings.org_details || 'پورتال ارسال پیامک',
         logo_path: logoPath,
       };
       saveState(state);
 
-      jsonOk(res, brandingPayload(req, state.settings));
+      jsonOk(res, {
+        institute: brandingPayload(req, state.settings),
+        sms: state.sms,
+      });
     } catch (err) {
       if (err instanceof Error && err.message === 'payload_too_large') {
         jsonError(res, 'حجم آرم نباید بیشتر از ۲ مگابایت باشد.', 422, 'upload');

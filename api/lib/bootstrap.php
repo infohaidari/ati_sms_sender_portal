@@ -188,29 +188,127 @@ function require_admin(): array
     return $user;
 }
 
+function config_defaults(): array
+{
+    return [
+        'config' => [
+            'txt_markaz_name' => '',
+            'txt_sandogh_info' => 'پورتال ارسال پیامک',
+            'logo_path' => '',
+        ],
+        'config_sms' => [
+            'txt_sms_user_name_maktabsoft' => '',
+            'txt_sms_password_maktabsoft' => '',
+            'txt_sms_source_maktabsoft' => '',
+            'txt_sms_url_send_maktabsoft' => 'http://api.payamak-panel.com/post/send.asmx',
+        ],
+    ];
+}
+
+function stringify_config_value(mixed $value): string
+{
+    if (is_bool($value)) {
+        return $value ? '1' : '0';
+    }
+    if (is_array($value) || is_object($value)) {
+        return json_encode($value, JSON_UNESCAPED_UNICODE) ?: '';
+    }
+    if ($value === null) {
+        return '';
+    }
+    return (string) $value;
+}
+
+function load_config_group(string $group): array
+{
+    $defaults = config_defaults()[$group] ?? [];
+    $map = $defaults;
+
+    $stmt = db()->prepare(
+        'SELECT `key`, `value` FROM `ati_configuration` WHERE `group` = ?'
+    );
+    $stmt->bind_param('s', $group);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    while ($row = $result->fetch_assoc()) {
+        $map[(string) $row['key']] = (string) $row['value'];
+    }
+    $stmt->close();
+
+    return $map;
+}
+
+function save_config_group(string $group, array $map): void
+{
+    if ($map === []) {
+        return;
+    }
+
+    $stmt = db()->prepare(
+        'INSERT INTO `ati_configuration` (`group`, `key`, `attribute`, `value`, `group2`)
+         VALUES (?, ?, \'\', ?, \'\')
+         ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)'
+    );
+
+    foreach ($map as $key => $value) {
+        $configKey = (string) $key;
+        $configValue = stringify_config_value($value);
+        $stmt->bind_param('sss', $group, $configKey, $configValue);
+        $stmt->execute();
+    }
+    $stmt->close();
+}
+
 function load_settings(): array
 {
-    $result = db()->query('SELECT org_name, org_details, logo_path FROM settings WHERE id = 1 LIMIT 1');
-    $row = $result->fetch_assoc();
-    if (!$row) {
-        return [
-            'org_name' => 'موسسه آتیه سازان',
-            'org_details' => 'پورتال ارسال پیامک',
-            'logo_path' => 'uploads/logo/default.svg',
-        ];
-    }
-    return $row;
+    $config = load_config_group('config');
+    $defaults = config_defaults()['config'];
+
+    return [
+        'org_name' => trim((string) ($config['txt_markaz_name'] ?? '')),
+        'org_details' => trim((string) ($config['txt_sandogh_info'] ?? '')) !== ''
+            ? trim((string) $config['txt_sandogh_info'])
+            : $defaults['txt_sandogh_info'],
+        'logo_path' => trim((string) ($config['logo_path'] ?? '')),
+    ];
+}
+
+function load_sms_settings(): array
+{
+    $sms = load_config_group('config_sms');
+    $defaults = config_defaults()['config_sms'];
+
+    return [
+        'txt_sms_user_name_maktabsoft' => (string) ($sms['txt_sms_user_name_maktabsoft'] ?? $defaults['txt_sms_user_name_maktabsoft']),
+        'txt_sms_password_maktabsoft' => (string) ($sms['txt_sms_password_maktabsoft'] ?? $defaults['txt_sms_password_maktabsoft']),
+        'txt_sms_source_maktabsoft' => (string) ($sms['txt_sms_source_maktabsoft'] ?? $defaults['txt_sms_source_maktabsoft']),
+        'txt_sms_url_send_maktabsoft' => ($sms['txt_sms_url_send_maktabsoft'] ?? '') !== ''
+            ? (string) $sms['txt_sms_url_send_maktabsoft']
+            : $defaults['txt_sms_url_send_maktabsoft'],
+    ];
+}
+
+function settings_payload(): array
+{
+    return [
+        'institute' => branding_payload(load_settings()),
+        'sms' => load_sms_settings(),
+    ];
 }
 
 function branding_payload(array $settings): array
 {
-    $logoPath = $settings['logo_path'] ?: 'uploads/logo/default.svg';
-    $absolute = dirname(__DIR__, 2) . '/' . ltrim($logoPath, '/');
-    $version = is_file($absolute) ? (string) filemtime($absolute) : (string) time();
+    $logoPath = trim((string) ($settings['logo_path'] ?? ''));
+    $logoUrl = '';
+    if ($logoPath !== '') {
+        $absolute = dirname(__DIR__, 2) . '/' . ltrim($logoPath, '/');
+        $version = is_file($absolute) ? (string) filemtime($absolute) : (string) time();
+        $logoUrl = public_file_url($logoPath) . '?v=' . $version;
+    }
 
     return [
         'org_name' => $settings['org_name'],
         'org_details' => $settings['org_details'],
-        'logo_url' => public_file_url($logoPath) . '?v=' . $version,
+        'logo_url' => $logoUrl,
     ];
 }

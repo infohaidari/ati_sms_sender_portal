@@ -52,6 +52,18 @@ export type Branding = {
   logo_url: string
 }
 
+export type SmsSettings = {
+  txt_sms_user_name_maktabsoft: string
+  txt_sms_password_maktabsoft: string
+  txt_sms_source_maktabsoft: string
+  txt_sms_url_send_maktabsoft: string
+}
+
+export type PortalSettings = {
+  institute: Branding
+  sms: SmsSettings
+}
+
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
 }
@@ -139,11 +151,19 @@ export function fetchMe() {
 }
 
 export function fetchSettings() {
-  return apiRequest<Branding>('settings.php', { method: 'GET' })
+  return apiRequest<PortalSettings>('settings.php', { method: 'GET' })
 }
 
-export function saveSettings(form: FormData) {
-  return apiRequest<Branding>('settings.php', { method: 'POST', body: form })
+export function saveInstituteSettings(form: FormData) {
+  form.set('action', 'save_institute')
+  return apiRequest<PortalSettings>('settings.php', { method: 'POST', body: form })
+}
+
+export function saveSmsSettings(payload: SmsSettings) {
+  return apiRequest<PortalSettings>('settings.php', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'save_sms', ...payload }),
+  })
 }
 
 export function fetchUsers() {

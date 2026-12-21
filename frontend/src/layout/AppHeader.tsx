@@ -42,9 +42,7 @@ export function AppHeader() {
           {branding.logo_url ? (
             <img className="logo-mark" src={branding.logo_url} alt={branding.org_name} />
           ) : (
-            <span className="logo-placeholder" aria-hidden="true">
-              {branding.org_name.slice(0, 1)}
-            </span>
+            <span className="logo-placeholder" aria-hidden="true" />
           )}
           <span className="brand-name">{branding.org_name}</span>
         </Link>

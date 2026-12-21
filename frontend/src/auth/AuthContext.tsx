@@ -20,10 +20,25 @@ import {
   type Branding,
 } from '../api/client'
 
-const fallbackBranding: Branding = {
-  org_name: 'موسسه آتیه سازان',
-  org_details: 'پورتال ارسال پیامک',
+const emptyBranding: Branding = {
+  org_name: '',
+  org_details: '',
   logo_url: '',
+}
+
+function applyDocumentBranding(branding: Branding) {
+  document.title = branding.org_name.trim()
+
+  const existing = document.querySelector<HTMLLinkElement>("link[rel='icon']")
+  if (!branding.logo_url) {
+    existing?.remove()
+    return
+  }
+
+  const link = existing ?? document.createElement('link')
+  link.rel = 'icon'
+  link.href = branding.logo_url
+  if (!existing) document.head.appendChild(link)
 }
 
 type AuthState = {
@@ -41,13 +56,21 @@ const AuthContext = createContext<AuthState | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(() => getStoredUser())
-  const [branding, setBranding] = useState<Branding>(fallbackBranding)
+  const [branding, setBrandingState] = useState<Branding>(emptyBranding)
   const [loading, setLoading] = useState(true)
+
+  const setBranding = useCallback((next: Branding) => {
+    setBrandingState(next)
+  }, [])
 
   const refreshBranding = useCallback(async () => {
     const data = await fetchBranding()
     setBranding(data)
-  }, [])
+  }, [setBranding])
+
+  useEffect(() => {
+    applyDocumentBranding(branding)
+  }, [branding])
 
   useEffect(() => {
     let cancelled = false
@@ -57,7 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const publicBranding = await fetchBranding()
         if (!cancelled) setBranding(publicBranding)
       } catch {
-        // صفحه لاگین با مقدار پیش‌فرض هم قابل نمایش است
+        if (!cancelled) setBranding(emptyBranding)
       }
 
       const token = getToken()
@@ -88,7 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [setBranding])
 
   const login = useCallback(async (username: string, password: string) => {
     const data = await loginRequest(username, password)
@@ -100,7 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       await refreshBranding()
     }
-  }, [refreshBranding])
+  }, [refreshBranding, setBranding])
 
   const logout = useCallback(async () => {
     try {
@@ -123,7 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshBranding,
       setBranding,
     }),
-    [user, branding, loading, login, logout, refreshBranding],
+    [user, branding, loading, login, logout, refreshBranding, setBranding],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

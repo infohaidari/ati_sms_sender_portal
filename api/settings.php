@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib/bootstrap.php';
 
 $action = request_value('action');
+$json = [];
 
 try {
     if ($_SERVER['REQUEST_METHOD'] === 'GET' && $action === 'branding') {
@@ -13,7 +14,7 @@ try {
     require_admin();
 
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-        json_ok(branding_payload(load_settings()));
+        json_ok(settings_payload());
     }
 
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -21,8 +22,40 @@ try {
     }
 
     $json = read_json_body();
+    if ($action === '') {
+        $action = request_value('action', $json);
+    }
+
+    if ($action === 'save_sms') {
+        save_sms_settings($json);
+    }
+
+    if ($action === '' || $action === 'save_institute') {
+        save_institute_settings($json);
+    }
+
+    json_error('عملیات تنظیمات نامعتبر است.', 422, 'validation');
+} catch (Throwable $e) {
+    json_error('ذخیره تنظیمات انجام نشد.', 500, 'server');
+}
+
+function request_raw_value(string $key, array $json = []): string
+{
+    if (isset($_POST[$key])) {
+        return (string) $_POST[$key];
+    }
+    if (isset($json[$key])) {
+        return (string) $json[$key];
+    }
+    if (isset($_GET[$key])) {
+        return (string) $_GET[$key];
+    }
+    return '';
+}
+
+function save_institute_settings(array $json): never
+{
     $orgName = request_value('org_name', $json);
-    $orgDetails = request_value('org_details', $json);
 
     if ($orgName === '') {
         json_error('نام موسسه را وارد کنید.', 422, 'validation');
@@ -30,12 +63,9 @@ try {
     if (mb_strlen($orgName) > 160) {
         json_error('نام موسسه طولانی است.', 422, 'validation');
     }
-    if (mb_strlen($orgDetails) > 255) {
-        json_error('مشخصات موسسه طولانی است.', 422, 'validation');
-    }
 
     $current = load_settings();
-    $logoPath = $current['logo_path'] ?: 'uploads/logo/default.svg';
+    $logoPath = $current['logo_path'];
 
     if (isset($_FILES['logo']) && is_array($_FILES['logo']) && (int) $_FILES['logo']['error'] !== UPLOAD_ERR_NO_FILE) {
         $file = $_FILES['logo'];
@@ -78,14 +108,54 @@ try {
         $logoPath = $relative;
     }
 
-    $stmt = db()->prepare(
-        'UPDATE settings SET org_name = ?, org_details = ?, logo_path = ? WHERE id = 1'
-    );
-    $stmt->bind_param('sss', $orgName, $orgDetails, $logoPath);
-    $stmt->execute();
-    $stmt->close();
+    save_config_group('config', [
+        'txt_markaz_name' => $orgName,
+        'logo_path' => $logoPath,
+    ]);
 
-    json_ok(branding_payload(load_settings()));
-} catch (Throwable $e) {
-    json_error('ذخیره تنظیمات انجام نشد.', 500, 'server');
+    json_ok(settings_payload());
+}
+
+function save_sms_settings(array $json): never
+{
+    $username = request_value('txt_sms_user_name_maktabsoft', $json);
+    $password = request_raw_value('txt_sms_password_maktabsoft', $json);
+    $source = request_value('txt_sms_source_maktabsoft', $json);
+    $url = request_value('txt_sms_url_send_maktabsoft', $json);
+    $defaultUrl = config_defaults()['config_sms']['txt_sms_url_send_maktabsoft'];
+
+    if ($username === '') {
+        json_error('نام کاربری پنل ملی‌پیامک را وارد کنید.', 422, 'validation');
+    }
+    if ($password === '') {
+        json_error('رمز عبور پنل ملی‌پیامک را وارد کنید.', 422, 'validation');
+    }
+    if ($source === '') {
+        json_error('شماره مبدا را وارد کنید.', 422, 'validation');
+    }
+    if ($url === '') {
+        $url = $defaultUrl;
+    }
+
+    if (mb_strlen($username) > 100) {
+        json_error('نام کاربری طولانی است.', 422, 'validation');
+    }
+    if (mb_strlen($password) > 200) {
+        json_error('رمز عبور طولانی است.', 422, 'validation');
+    }
+    if (mb_strlen($source) > 40) {
+        json_error('شماره مبدا طولانی است.', 422, 'validation');
+    }
+    if (mb_strlen($url) > 255) {
+        json_error('آدرس سرور طولانی است.', 422, 'validation');
+    }
+
+    save_config_group('config_sms', [
+        'txt_sms_user_name_maktabsoft' => $username,
+        'txt_sms_password_maktabsoft' => $password,
+        'txt_sms_source_maktabsoft' => $source,
+        'txt_sms_url_send_maktabsoft' => $url,
+    ]);
+
+    json_ok(settings_payload());
 }

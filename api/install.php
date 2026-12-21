@@ -27,6 +27,54 @@ function column_exists(mysqli $db, string $table, string $column): bool
     return (int) ($row['total'] ?? 0) > 0;
 }
 
+function table_exists(mysqli $db, string $table): bool
+{
+    $stmt = $db->prepare(
+        'SELECT COUNT(*) AS total
+         FROM information_schema.TABLES
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = ?'
+    );
+    $stmt->bind_param('s', $table);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    return (int) ($row['total'] ?? 0) > 0;
+}
+
+function config_key_exists(mysqli $db, string $group, string $key): bool
+{
+    $stmt = $db->prepare(
+        'SELECT COUNT(*) AS total
+         FROM `ati_configuration`
+         WHERE `group` = ? AND `key` = ? AND `attribute` = \'\' AND `group2` = \'\''
+    );
+    $stmt->bind_param('ss', $group, $key);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    return (int) ($row['total'] ?? 0) > 0;
+}
+
+function upsert_config_value(mysqli $db, string $group, string $key, string $value): void
+{
+    $stmt = $db->prepare(
+        'INSERT INTO `ati_configuration` (`group`, `key`, `attribute`, `value`, `group2`)
+         VALUES (?, ?, \'\', ?, \'\')
+         ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)'
+    );
+    $stmt->bind_param('sss', $group, $key, $value);
+    $stmt->execute();
+    $stmt->close();
+}
+
+function seed_config_value_if_missing(mysqli $db, string $group, string $key, string $value): void
+{
+    if (!config_key_exists($db, $group, $key)) {
+        upsert_config_value($db, $group, $key, $value);
+    }
+}
+
 function split_full_name(string $fullName): array
 {
     $fullName = trim($fullName);
@@ -133,13 +181,13 @@ try {
     );
 
     $server->query(
-        'CREATE TABLE IF NOT EXISTS `settings` (
-          `id` TINYINT UNSIGNED NOT NULL,
-          `org_name` VARCHAR(160) NOT NULL,
-          `org_details` VARCHAR(255) NOT NULL DEFAULT \'\',
-          `logo_path` VARCHAR(255) NOT NULL DEFAULT \'uploads/logo/default.svg\',
-          `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-          PRIMARY KEY (`id`)
+        'CREATE TABLE IF NOT EXISTS `ati_configuration` (
+          `group` VARCHAR(100) NOT NULL DEFAULT \'\',
+          `key` VARCHAR(100) NOT NULL DEFAULT \'\',
+          `attribute` VARCHAR(50) NOT NULL DEFAULT \'\',
+          `value` MEDIUMTEXT NOT NULL,
+          `group2` VARCHAR(50) NOT NULL DEFAULT \'\',
+          PRIMARY KEY (`group`, `key`, `attribute`, `group2`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
 
@@ -179,23 +227,48 @@ try {
     $orgName = 'موسسه آتیه سازان';
     $orgDetails = 'پورتال ارسال پیامک';
     $logoPath = 'uploads/logo/default.svg';
+    $smsUrl = 'http://api.payamak-panel.com/post/send.asmx';
 
-    $stmt = $server->prepare('SELECT id FROM settings WHERE id = 1 LIMIT 1');
-    $stmt->execute();
-    $settings = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
-
-    if (!$settings) {
-        $stmt = $server->prepare(
-            'INSERT INTO settings (id, org_name, org_details, logo_path) VALUES (1, ?, ?, ?)'
-        );
-        $stmt->bind_param('sss', $orgName, $orgDetails, $logoPath);
-        $stmt->execute();
-        $stmt->close();
-        out('تنظیمات پیش‌فرض موسسه ذخیره شد.');
-    } else {
-        out('تنظیمات موسسه از قبل وجود دارد.');
+    if (table_exists($server, 'settings')) {
+        $legacy = $server->query('SELECT org_name, org_details, logo_path FROM settings WHERE id = 1 LIMIT 1');
+        $legacyRow = $legacy ? $legacy->fetch_assoc() : null;
+        if ($legacy) {
+            $legacy->free();
+        }
+        if ($legacyRow) {
+            $migratedName = trim((string) ($legacyRow['org_name'] ?? ''));
+            $migratedDetails = trim((string) ($legacyRow['org_details'] ?? ''));
+            $migratedLogo = trim((string) ($legacyRow['logo_path'] ?? ''));
+            if ($migratedName !== '') {
+                $orgName = $migratedName;
+            }
+            if ($migratedDetails !== '') {
+                $orgDetails = $migratedDetails;
+            }
+            if ($migratedLogo !== '') {
+                $logoPath = $migratedLogo;
+            }
+            upsert_config_value($server, 'config', 'txt_markaz_name', $orgName);
+            upsert_config_value($server, 'config', 'txt_sandogh_info', $orgDetails);
+            upsert_config_value($server, 'config', 'logo_path', $logoPath);
+            out('تنظیمات موسسه از جدول قبلی منتقل شد.');
+        }
+        if (table_exists($server, 'settings_legacy')) {
+            $server->query('DROP TABLE `settings`');
+        } else {
+            $server->query('RENAME TABLE `settings` TO `settings_legacy`');
+        }
+        out('جدول قدیمی settings کنار گذاشته شد.');
     }
+
+    seed_config_value_if_missing($server, 'config', 'txt_markaz_name', $orgName);
+    seed_config_value_if_missing($server, 'config', 'txt_sandogh_info', $orgDetails);
+    seed_config_value_if_missing($server, 'config', 'logo_path', $logoPath);
+    seed_config_value_if_missing($server, 'config_sms', 'txt_sms_user_name_maktabsoft', '');
+    seed_config_value_if_missing($server, 'config_sms', 'txt_sms_password_maktabsoft', '');
+    seed_config_value_if_missing($server, 'config_sms', 'txt_sms_source_maktabsoft', '');
+    seed_config_value_if_missing($server, 'config_sms', 'txt_sms_url_send_maktabsoft', $smsUrl);
+    out('تنظیمات موسسه و اپراتور پیامک آماده است.');
 
     $logoDir = dirname(__DIR__) . '/uploads/logo';
     if (!is_dir($logoDir) && !mkdir($logoDir, 0775, true) && !is_dir($logoDir)) {

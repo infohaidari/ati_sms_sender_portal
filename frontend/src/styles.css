@@ -925,11 +925,56 @@ a {
   color: var(--muted);
 }
 
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.settings-tab {
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-tab:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.settings-tab.active {
+  border-color: var(--accent);
+  background: #e7f4f2;
+  color: var(--accent);
+}
+
 .settings-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.85fr);
   gap: 24px;
   align-items: start;
+}
+
+.settings-sms-card {
+  max-width: 640px;
+}
+
+.settings-sms-note {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.ltr-input {
+  direction: ltr;
+  text-align: left;
 }
 
 .panel-card {

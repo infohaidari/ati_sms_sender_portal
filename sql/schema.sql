@@ -33,11 +33,11 @@ CREATE TABLE IF NOT EXISTS `sessions` (
     ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS `settings` (
-  `id` TINYINT UNSIGNED NOT NULL,
-  `org_name` VARCHAR(160) NOT NULL,
-  `org_details` VARCHAR(255) NOT NULL DEFAULT '',
-  `logo_path` VARCHAR(255) NOT NULL DEFAULT 'uploads/logo/default.svg',
-  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`)
+CREATE TABLE IF NOT EXISTS `ati_configuration` (
+  `group` VARCHAR(100) NOT NULL DEFAULT '',
+  `key` VARCHAR(100) NOT NULL DEFAULT '',
+  `attribute` VARCHAR(50) NOT NULL DEFAULT '',
+  `value` MEDIUMTEXT NOT NULL,
+  `group2` VARCHAR(50) NOT NULL DEFAULT '',
+  PRIMARY KEY (`group`, `key`, `attribute`, `group2`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

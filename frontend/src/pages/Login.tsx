@@ -15,10 +15,21 @@ export function LoginPage() {
   const passwordRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    usernameRef.current?.focus()
-  }, [])
+    if (!loading) usernameRef.current?.focus()
+  }, [loading])
 
-  if (!loading && isAuthenticated) {
+  if (loading) {
+    return (
+      <div className="boot-screen">
+        <div className="boot-card">
+          <span className="spinner" aria-hidden="true" />
+          <span>در حال بارگذاری...</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (isAuthenticated) {
     return <Navigate to="/" replace />
   }
 
@@ -54,9 +65,7 @@ export function LoginPage() {
           {branding.logo_url ? (
             <img className="logo-mark" src={branding.logo_url} alt={branding.org_name} />
           ) : (
-            <span className="logo-placeholder" aria-hidden="true">
-              {branding.org_name.slice(0, 1)}
-            </span>
+            <span className="logo-placeholder" aria-hidden="true" />
           )}
           <span>{branding.org_name}</span>
         </div>
