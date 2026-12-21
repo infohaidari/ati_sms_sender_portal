@@ -118,6 +118,35 @@ function public_file_url(string $relativePath): string
     return app_base_url() . '/' . $relativePath;
 }
 
+function compose_full_name(string $firstName, string $lastName): string
+{
+    return trim($firstName . ' ' . $lastName);
+}
+
+function public_user(array $row): array
+{
+    $firstName = trim((string) ($row['first_name'] ?? ''));
+    $lastName = trim((string) ($row['last_name'] ?? ''));
+    $fullName = trim((string) ($row['full_name'] ?? ''));
+    if ($fullName === '') {
+        $fullName = compose_full_name($firstName, $lastName);
+    }
+
+    $access = (string) ($row['access_level'] ?? 'operator');
+    if ($access !== 'admin' && $access !== 'operator') {
+        $access = 'operator';
+    }
+
+    return [
+        'id' => (int) $row['id'],
+        'username' => (string) $row['username'],
+        'first_name' => $firstName,
+        'last_name' => $lastName,
+        'full_name' => $fullName,
+        'access_level' => $access,
+    ];
+}
+
 function current_user(): array
 {
     $token = bearer_token();
@@ -127,7 +156,7 @@ function current_user(): array
 
     $hash = hash('sha256', $token);
     $stmt = db()->prepare(
-        'SELECT u.id, u.username, u.full_name, u.is_active, s.id AS session_id
+        'SELECT u.id, u.username, u.first_name, u.last_name, u.full_name, u.access_level, u.is_active, s.id AS session_id
          FROM sessions s
          INNER JOIN users u ON u.id = s.user_id
          WHERE s.token_hash = ? AND s.expires_at > NOW()
@@ -145,12 +174,18 @@ function current_user(): array
         json_error('حساب کاربری شما غیرفعال است.', 403, 'inactive');
     }
 
-    return [
-        'id' => (int) $row['id'],
-        'username' => $row['username'],
-        'full_name' => $row['full_name'],
-        'session_id' => (int) $row['session_id'],
-    ];
+    $user = public_user($row);
+    $user['session_id'] = (int) $row['session_id'];
+    return $user;
+}
+
+function require_admin(): array
+{
+    $user = current_user();
+    if (($user['access_level'] ?? '') !== 'admin') {
+        json_error('شما به این بخش دسترسی ندارید.', 403, 'forbidden');
+    }
+    return $user;
 }
 
 function load_settings(): array

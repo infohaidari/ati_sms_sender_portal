@@ -18,10 +18,32 @@ type ApiResponse<T> = {
 const TOKEN_KEY = 'sms_token'
 const USER_KEY = 'sms_user'
 
+export type AccessLevel = 'admin' | 'operator'
+
 export type AuthUser = {
   id: number
   username: string
+  first_name?: string
+  last_name?: string
   full_name: string
+  access_level: AccessLevel
+}
+
+export type PortalUser = {
+  id: number
+  username: string
+  first_name: string
+  last_name: string
+  full_name: string
+  access_level: AccessLevel
+}
+
+export type UserFormPayload = {
+  first_name: string
+  last_name: string
+  username: string
+  password: string
+  access_level: AccessLevel
 }
 
 export type Branding = {
@@ -122,4 +144,41 @@ export function fetchSettings() {
 
 export function saveSettings(form: FormData) {
   return apiRequest<Branding>('settings.php', { method: 'POST', body: form })
+}
+
+export function fetchUsers() {
+  return apiRequest<{ Rows: PortalUser[] }>('users.php?action=list', { method: 'GET' })
+}
+
+export function fetchUser(id: number) {
+  return apiRequest<{ user: PortalUser }>('users.php?action=get&id=' + id, { method: 'GET' })
+}
+
+export function createUser(payload: UserFormPayload) {
+  return apiRequest<{ message: string; user: PortalUser }>('users.php', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'insert', ...payload }),
+  })
+}
+
+export function updateUser(id: number, payload: UserFormPayload) {
+  return apiRequest<{ message: string; user: PortalUser }>('users.php', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'edit', id, ...payload }),
+  })
+}
+
+export function deleteUsers(ids: number[]) {
+  return apiRequest<{ message: string; deleted: number[] }>('users.php', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'delete', ids }),
+  })
+}
+
+export function accessLevelLabel(level: AccessLevel | string | undefined): string {
+  return level === 'admin' ? 'مدیر' : 'اپراتور'
+}
+
+export function isAdminUser(user: AuthUser | null | undefined): boolean {
+  return user?.access_level === 'admin'
 }

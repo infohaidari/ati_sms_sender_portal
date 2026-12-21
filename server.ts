@@ -14,10 +14,15 @@ const DATA_DIR = path.join(__dirname, '.local-data');
 const STATE_FILE = path.join(DATA_DIR, 'portal-state.json');
 const LOGO_DIR = path.join(__dirname, 'uploads', 'logo');
 
+type AccessLevel = 'admin' | 'operator';
+
 interface StoredUser {
   id: number;
   username: string;
+  first_name: string;
+  last_name: string;
   full_name: string;
+  access_level: AccessLevel;
   password_salt: string;
   password_hash: string;
   is_active: boolean;
@@ -41,6 +46,7 @@ interface PortalState {
   sessions: StoredSession[];
   settings: StoredSettings;
   nextSessionId: number;
+  nextUserId: number;
 }
 
 const DEFAULT_ADMIN_SALT = 'ati_portal_default_salt_v1';
@@ -53,7 +59,10 @@ function createDefaultState(): PortalState {
       {
         id: 1,
         username: process.env.DEFAULT_ADMIN_USER || 'admin',
+        first_name: 'مدیر',
+        last_name: 'سیستم',
         full_name: 'مدیر سیستم',
+        access_level: 'admin',
         password_salt: DEFAULT_ADMIN_SALT,
         password_hash: DEFAULT_ADMIN_SCRYPT_HASH,
         is_active: true,
@@ -66,6 +75,52 @@ function createDefaultState(): PortalState {
       logo_path: 'uploads/logo/default.svg',
     },
     nextSessionId: 1,
+    nextUserId: 2,
+  };
+}
+
+function splitFullName(fullName: string): {first_name: string; last_name: string} {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  return {
+    first_name: parts[0] || '',
+    last_name: parts.slice(1).join(' '),
+  };
+}
+
+function composeFullName(firstName: string, lastName: string): string {
+  return `${firstName} ${lastName}`.trim();
+}
+
+function normalizeUser(raw: Partial<StoredUser> & {id?: number}): StoredUser | null {
+  if (!raw || typeof raw.id !== 'number' || typeof raw.username !== 'string') {
+    return null;
+  }
+  const split = splitFullName(String(raw.full_name || ''));
+  const firstName = String(raw.first_name || split.first_name || '').trim();
+  const lastName = String(raw.last_name || split.last_name || '').trim();
+  const access: AccessLevel =
+    raw.access_level === 'admin' || raw.username === 'admin' ? 'admin' : 'operator';
+  return {
+    id: raw.id,
+    username: raw.username,
+    first_name: firstName,
+    last_name: lastName,
+    full_name: composeFullName(firstName, lastName) || String(raw.full_name || ''),
+    access_level: access,
+    password_salt: String(raw.password_salt || ''),
+    password_hash: String(raw.password_hash || ''),
+    is_active: raw.is_active !== false,
+  };
+}
+
+function publicUser(user: StoredUser) {
+  return {
+    id: user.id,
+    username: user.username,
+    first_name: user.first_name,
+    last_name: user.last_name,
+    full_name: user.full_name,
+    access_level: user.access_level,
   };
 }
 
@@ -79,11 +134,17 @@ function loadState(): PortalState {
     if (!parsed || !Array.isArray(parsed.users) || !parsed.settings) {
       return createDefaultState();
     }
+    const users = parsed.users
+      .map((user) => normalizeUser(user))
+      .filter((user): user is StoredUser => user !== null);
+    const maxUserId = users.reduce((max, user) => Math.max(max, user.id), 0);
     return {
-      users: parsed.users,
+      users,
       sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
       settings: parsed.settings,
       nextSessionId: typeof parsed.nextSessionId === 'number' ? parsed.nextSessionId : 1,
+      nextUserId:
+        typeof parsed.nextUserId === 'number' ? parsed.nextUserId : Math.max(2, maxUserId + 1),
     };
   } catch {
     return createDefaultState();
@@ -95,6 +156,10 @@ function saveState(state: PortalState): void {
     fs.mkdirSync(DATA_DIR, {recursive: true});
   }
   fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), 'utf8');
+}
+
+function hashPassword(password: string, salt: string): string {
+  return crypto.scryptSync(password, salt, 32).toString('hex');
 }
 
 function verifyPassword(password: string, salt: string, storedHex: string): boolean {
@@ -159,6 +224,33 @@ function getAuthenticatedUser(req: Request, state: PortalState): AuthResult {
   }
 
   return {ok: true, user, session};
+}
+
+function requireAdmin(
+  req: Request,
+  res: Response,
+  state: PortalState
+): {ok: true; user: StoredUser; session: StoredSession} | {ok: false} {
+  const auth = getAuthenticatedUser(req, state);
+  if (!auth.ok) {
+    jsonError(res, auth.error, auth.status, auth.code);
+    return {ok: false};
+  }
+  if (auth.user.access_level !== 'admin') {
+    jsonError(res, 'شما به این بخش دسترسی ندارید.', 403, 'forbidden');
+    return {ok: false};
+  }
+  return auth;
+}
+
+function adminCount(state: PortalState): number {
+  return state.users.filter((user) => user.access_level === 'admin' && user.is_active).length;
+}
+
+function normalizeAccessLevel(value: unknown): AccessLevel | '' {
+  const text = String(value ?? '').trim();
+  if (text === 'admin' || text === 'operator') return text;
+  return '';
 }
 
 function brandingPayload(req: Request, settings: StoredSettings) {
@@ -301,9 +393,8 @@ async function startServer() {
       return;
     }
 
-    const auth = getAuthenticatedUser(req, state);
+    const auth = requireAdmin(req, res, state);
     if (!auth.ok) {
-      jsonError(res, auth.error, auth.status, auth.code);
       return;
     }
 
@@ -313,9 +404,8 @@ async function startServer() {
   // POST /api/settings.php
   app.post('/api/settings.php', async (req, res) => {
     const state = loadState();
-    const auth = getAuthenticatedUser(req, state);
+    const auth = requireAdmin(req, res, state);
     if (!auth.ok) {
-      jsonError(res, auth.error, auth.status, auth.code);
       return;
     }
 
@@ -434,11 +524,7 @@ async function startServer() {
     jsonOk(res, {
       token,
       expires_at: expiresAt,
-      user: {
-        id: user.id,
-        username: user.username,
-        full_name: user.full_name,
-      },
+      user: publicUser(user),
     });
   });
 
@@ -452,11 +538,7 @@ async function startServer() {
     }
 
     jsonOk(res, {
-      user: {
-        id: auth.user.id,
-        username: auth.user.username,
-        full_name: auth.user.full_name,
-      },
+      user: publicUser(auth.user),
       branding: brandingPayload(req, state.settings),
     });
   });
@@ -473,6 +555,198 @@ async function startServer() {
     state.sessions = state.sessions.filter((s) => s.id !== auth.session.id);
     saveState(state);
     jsonOk(res, {message: 'خروج انجام شد.'});
+  });
+
+  function readUsersAction(req: Request): string {
+    if (typeof req.query.action === 'string' && req.query.action.trim()) {
+      return req.query.action.trim();
+    }
+    const body = (req.body || {}) as Record<string, unknown>;
+    return String(body.action ?? '').trim();
+  }
+
+  function validateUserFields(
+    firstName: string,
+    lastName: string,
+    username: string,
+    password: string,
+    accessLevel: AccessLevel | '',
+    passwordRequired: boolean
+  ): string | null {
+    if (!firstName || !lastName || !username) {
+      return 'نام، نام خانوادگی و نام کاربری را وارد کنید.';
+    }
+    if (firstName.length > 60 || lastName.length > 60) {
+      return 'نام یا نام خانوادگی طولانی است.';
+    }
+    if (username.length > 64) {
+      return 'نام کاربری طولانی است.';
+    }
+    if (!/^[A-Za-z0-9._-]+$/.test(username)) {
+      return 'نام کاربری فقط می‌تواند شامل حروف انگلیسی، عدد، نقطه، خط تیره و زیرخط باشد.';
+    }
+    if (passwordRequired && !password) {
+      return 'رمز عبور را وارد کنید.';
+    }
+    if (password && password.length < 4) {
+      return 'رمز عبور باید حداقل ۴ کاراکتر باشد.';
+    }
+    if (password && password.length > 72) {
+      return 'رمز عبور طولانی است.';
+    }
+    if (!accessLevel) {
+      return 'سطح دسترسی را انتخاب کنید.';
+    }
+    return null;
+  }
+
+  app.get('/api/users.php', (req, res) => {
+    const state = loadState();
+    const auth = requireAdmin(req, res, state);
+    if (!auth.ok) return;
+
+    const action = readUsersAction(req) || 'list';
+    if (action === 'list') {
+      const rows = [...state.users]
+        .sort((a, b) => {
+          const last = a.last_name.localeCompare(b.last_name, 'fa');
+          if (last !== 0) return last;
+          const first = a.first_name.localeCompare(b.first_name, 'fa');
+          if (first !== 0) return first;
+          return a.id - b.id;
+        })
+        .map(publicUser);
+      jsonOk(res, {Rows: rows});
+      return;
+    }
+
+    if (action === 'get') {
+      const id = Number(req.query.id || 0);
+      const user = state.users.find((item) => item.id === id);
+      if (!user) {
+        jsonError(res, 'کاربر مورد نظر یافت نشد.', 404, 'not_found');
+        return;
+      }
+      jsonOk(res, {user: publicUser(user)});
+      return;
+    }
+
+    jsonError(res, 'عملیات درخواستی نامعتبر است.', 400, 'invalid_action');
+  });
+
+  app.post('/api/users.php', (req, res) => {
+    const state = loadState();
+    const auth = requireAdmin(req, res, state);
+    if (!auth.ok) return;
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const action = readUsersAction(req);
+
+    if (action === 'insert') {
+      const firstName = String(body.first_name ?? '').trim();
+      const lastName = String(body.last_name ?? '').trim();
+      const username = String(body.username ?? '').trim();
+      const password = String(body.password ?? '');
+      const accessLevel = normalizeAccessLevel(body.access_level);
+      const error = validateUserFields(firstName, lastName, username, password, accessLevel, true);
+      if (error) {
+        jsonError(res, error, 422, 'validation');
+        return;
+      }
+      if (state.users.some((user) => user.username === username)) {
+        jsonError(res, 'این نام کاربری قبلاً ثبت شده است.', 422, 'duplicate');
+        return;
+      }
+
+      const salt = crypto.randomBytes(16).toString('hex');
+      const user: StoredUser = {
+        id: state.nextUserId++,
+        username,
+        first_name: firstName,
+        last_name: lastName,
+        full_name: composeFullName(firstName, lastName),
+        access_level: accessLevel as AccessLevel,
+        password_salt: salt,
+        password_hash: hashPassword(password, salt),
+        is_active: true,
+      };
+      state.users.push(user);
+      saveState(state);
+      jsonOk(res, {message: 'کاربر با موفقیت ثبت شد.', user: publicUser(user)});
+      return;
+    }
+
+    if (action === 'edit') {
+      const id = Number(body.id || 0);
+      const user = state.users.find((item) => item.id === id);
+      if (!user) {
+        jsonError(res, 'کاربر مورد نظر یافت نشد.', 404, 'not_found');
+        return;
+      }
+      const firstName = String(body.first_name ?? '').trim();
+      const lastName = String(body.last_name ?? '').trim();
+      const username = String(body.username ?? '').trim();
+      const password = String(body.password ?? '');
+      const accessLevel = normalizeAccessLevel(body.access_level);
+      const error = validateUserFields(firstName, lastName, username, password, accessLevel, false);
+      if (error) {
+        jsonError(res, error, 422, 'validation');
+        return;
+      }
+      if (state.users.some((item) => item.username === username && item.id !== id)) {
+        jsonError(res, 'این نام کاربری قبلاً ثبت شده است.', 422, 'duplicate');
+        return;
+      }
+      if (user.access_level === 'admin' && accessLevel !== 'admin' && adminCount(state) <= 1) {
+        jsonError(res, 'امکان تغییر سطح دسترسی آخرین مدیر وجود ندارد.', 422, 'last_admin');
+        return;
+      }
+
+      user.username = username;
+      user.first_name = firstName;
+      user.last_name = lastName;
+      user.full_name = composeFullName(firstName, lastName);
+      user.access_level = accessLevel as AccessLevel;
+      if (password) {
+        user.password_salt = crypto.randomBytes(16).toString('hex');
+        user.password_hash = hashPassword(password, user.password_salt);
+      }
+      saveState(state);
+      jsonOk(res, {message: 'اطلاعات کاربر ذخیره شد.', user: publicUser(user)});
+      return;
+    }
+
+    if (action === 'delete') {
+      const rawIds = Array.isArray(body.ids) ? body.ids : [];
+      const ids = [...new Set(rawIds.map((value) => Number(value)).filter((id) => id > 0))];
+      if (ids.length === 0) {
+        jsonError(res, 'جهت حذف کاربر لطفا یک کاربر را انتخاب نمایید', 422, 'validation');
+        return;
+      }
+      if (ids.includes(auth.user.id)) {
+        jsonError(res, 'حذف حساب کاربری خودتان ممکن نیست.', 422, 'self_delete');
+        return;
+      }
+
+      const targets = ids.map((id) => state.users.find((user) => user.id === id));
+      if (targets.some((user) => !user)) {
+        jsonError(res, 'یکی از کاربران انتخاب‌شده یافت نشد.', 404, 'not_found');
+        return;
+      }
+      const deletingAdmins = targets.filter((user) => user && user.access_level === 'admin').length;
+      if (deletingAdmins > 0 && adminCount(state) - deletingAdmins < 1) {
+        jsonError(res, 'حذف آخرین مدیر سامانه ممکن نیست.', 422, 'last_admin');
+        return;
+      }
+
+      state.users = state.users.filter((user) => !ids.includes(user.id));
+      state.sessions = state.sessions.filter((session) => !ids.includes(session.user_id));
+      saveState(state);
+      jsonOk(res, {message: 'کاربر انتخاب‌شده حذف شد.', deleted: ids});
+      return;
+    }
+
+    jsonError(res, 'عملیات درخواستی نامعتبر است.', 400, 'invalid_action');
   });
 
   // Unknown API route fallback

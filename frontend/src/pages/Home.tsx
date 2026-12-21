@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { isAdminUser } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 
 const tiles = [
@@ -36,6 +37,7 @@ const tiles = [
   {
     to: '/users',
     title: 'کاربران',
+    adminOnly: true,
     desc: 'تعریف، ویرایش و کنترل دسترسی کاربران پورتال.',
     icon: (
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -46,6 +48,7 @@ const tiles = [
   {
     to: '/settings',
     title: 'تنظیمات موسسه',
+    adminOnly: true,
     desc: 'ویرایش نام، توضیحات و آرم نمایش‌داده‌شده در پورتال.',
     icon: (
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -65,6 +68,7 @@ export function HomePage() {
   }).format(new Date())
 
   const displayName = user?.full_name || user?.username || 'کاربر گرامی'
+  const visibleTiles = tiles.filter((tile) => !tile.adminOnly || isAdminUser(user))
 
   return (
     <section className="home-page">
@@ -76,9 +80,11 @@ export function HomePage() {
         </div>
 
         <div className="home-hero-actions">
-          <Link to="/settings" className="btn btn-secondary">
-            تنظیمات موسسه
-          </Link>
+          {isAdminUser(user) ? (
+            <Link to="/settings" className="btn btn-secondary">
+              تنظیمات موسسه
+            </Link>
+          ) : null}
           <Link to="/send" className="btn btn-primary">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M22 2 11 13" />
@@ -96,7 +102,7 @@ export function HomePage() {
         </div>
 
         <div className="tile-grid">
-          {tiles.map((tile) => (
+          {visibleTiles.map((tile) => (
             <Link
               key={tile.to}
               to={tile.to}

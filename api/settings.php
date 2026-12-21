@@ -10,7 +10,7 @@ try {
         json_ok(branding_payload(load_settings()));
     }
 
-    current_user();
+    require_admin();
 
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         json_ok(branding_payload(load_settings()));

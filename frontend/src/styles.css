@@ -188,6 +188,45 @@ a {
   color: var(--ink);
 }
 
+.btn-success {
+  background: #2eb85c;
+  color: #ffffff;
+  border-color: #2eb85c;
+}
+
+.btn-success:hover:not(:disabled) {
+  background: #26994d;
+  border-color: #26994d;
+}
+
+.btn-warning {
+  background: #f9b115;
+  color: #1f2d3d;
+  border-color: #f9b115;
+}
+
+.btn-warning:hover:not(:disabled) {
+  background: #e0a00f;
+  border-color: #e0a00f;
+}
+
+.btn-danger {
+  background: #e55353;
+  color: #ffffff;
+  border-color: #e55353;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #d93737;
+  border-color: #d93737;
+}
+
+.btn-sm {
+  min-height: 32px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+}
+
 .btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
@@ -1157,6 +1196,242 @@ a {
   .home-hero-actions {
     width: 100%;
     flex-wrap: wrap;
+  }
+}
+
+/* Personnel-style users module */
+.personnel-page {
+  width: 100%;
+}
+
+.personnel-card {
+  background: #ffffff;
+  border: 1px solid #d8dbe0;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.personnel-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 16px;
+  background: #3c4b64;
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.personnel-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.personnel-close,
+.personnel-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.personnel-close {
+  color: #e55353;
+}
+
+.personnel-check {
+  color: #2eb85c;
+}
+
+.personnel-close svg,
+.personnel-check svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.personnel-card-body {
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+}
+
+.personnel-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.personnel-btn-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+}
+
+.personnel-btn-group .btn {
+  border-radius: 0;
+}
+
+.personnel-btn-group .btn:first-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.personnel-btn-group .btn:last-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.personnel-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-start;
+}
+
+.personnel-search span {
+  white-space: nowrap;
+  font-size: 0.88rem;
+}
+
+.personnel-input {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid #b1b7c1;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #1f2d3d;
+}
+
+.personnel-search .personnel-input {
+  max-width: 240px;
+}
+
+.personnel-table-wrap {
+  max-height: 350px;
+  overflow: auto;
+  border: 1px solid #d8dbe0;
+}
+
+.personnel-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.personnel-table th,
+.personnel-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #d8dbe0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.personnel-table thead th {
+  position: sticky;
+  top: 0;
+  background: #ebedef;
+  font-weight: 600;
+}
+
+.personnel-table tbody tr {
+  cursor: pointer;
+}
+
+.personnel-table tbody tr:hover {
+  background: #f3f4f7;
+}
+
+.personnel-table tbody tr.selected {
+  background: #d0e4ff;
+}
+
+.personnel-empty {
+  text-align: center !important;
+  color: #768192;
+  padding: 24px 10px !important;
+}
+
+.personnel-form-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.personnel-field {
+  display: grid;
+  gap: 6px;
+}
+
+.personnel-field span {
+  font-size: 0.88rem;
+}
+
+.personnel-card-footer {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 12px 16px;
+  background: #f8f9fa;
+  border-top: 1px solid #d8dbe0;
+}
+
+.personnel-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 40;
+}
+
+.personnel-dialog {
+  width: min(420px, 100%);
+  background: #ffffff;
+  border-radius: 6px;
+  padding: 20px;
+  display: grid;
+  gap: 12px;
+}
+
+.personnel-dialog h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.personnel-dialog p {
+  margin: 0;
+  color: #4b5563;
+}
+
+.personnel-dialog-actions {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+@media (max-width: 820px) {
+  .personnel-form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .personnel-btn-group {
+    width: 100%;
+  }
+
+  .personnel-btn-group .btn {
+    flex: 1;
   }
 }
 

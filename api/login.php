@@ -17,7 +17,7 @@ try {
     }
 
     $stmt = db()->prepare(
-        'SELECT id, username, password_hash, full_name, is_active
+        'SELECT id, username, password_hash, first_name, last_name, full_name, access_level, is_active
          FROM users
          WHERE username = ?
          LIMIT 1'
@@ -49,11 +49,7 @@ try {
     json_ok([
         'token' => $token,
         'expires_at' => $expires,
-        'user' => [
-            'id' => $userId,
-            'username' => $user['username'],
-            'full_name' => $user['full_name'],
-        ],
+        'user' => public_user($user),
     ]);
 } catch (Throwable $e) {
     json_error('ورود به سامانه انجام نشد.', 500, 'server');

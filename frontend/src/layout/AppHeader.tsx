@@ -1,12 +1,19 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { isAdminUser } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 
-const NAV_LINKS = [
+type NavItem = { to: string; label: string; end?: boolean }
+
+const BASE_NAV_LINKS: NavItem[] = [
   { to: '/', label: 'صفحه اصلی', end: true },
   { to: '/send', label: 'ارسال پیامک' },
   { to: '/contacts', label: 'دفترچه تلفن' },
   { to: '/reports', label: 'گزارش‌ها' },
+]
+
+const ADMIN_NAV_LINKS: NavItem[] = [
+  { to: '/users', label: 'کاربران' },
   { to: '/settings', label: 'تنظیمات' },
 ]
 
@@ -14,6 +21,10 @@ export function AppHeader() {
   const { branding, user, logout } = useAuth()
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
+  const navLinks = useMemo(
+    () => (isAdminUser(user) ? [...BASE_NAV_LINKS, ...ADMIN_NAV_LINKS] : BASE_NAV_LINKS),
+    [user],
+  )
 
   async function onLogout() {
     setMenuOpen(false)
@@ -39,7 +50,7 @@ export function AppHeader() {
         </Link>
 
         <nav className="header-nav" aria-label="منوی اصلی">
-          {NAV_LINKS.map((item) => (
+          {navLinks.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -90,7 +101,7 @@ export function AppHeader() {
       </div>
 
       <div className={menuOpen ? 'mobile-nav-drawer open' : 'mobile-nav-drawer'}>
-        {NAV_LINKS.map((item) => (
+        {navLinks.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
