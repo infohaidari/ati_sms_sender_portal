@@ -195,6 +195,121 @@ export function deleteUsers(ids: number[]) {
   })
 }
 
+export type ContactGroup = {
+  id: number
+  name: string
+  contact_count?: number
+}
+
+export type PhoneContact = {
+  id: number
+  group_id: number
+  name: string
+  phone: string
+  group_name?: string
+}
+
+export type ContactPayload = {
+  group_id: number
+  name: string
+  phone: string
+}
+
+export type SendSinglePayload = {
+  recipient_name: string
+  group_id: number
+  recipient_phone: string
+  message: string
+}
+
+export type SendSingleResult = {
+  message: string
+  provider_id: string
+  recipient_name: string
+  recipient_phone: string
+  group_id: number
+  group_name: string
+  contact_exists: boolean
+}
+
+export function fetchContactGroups() {
+  return apiRequest<{ groups: ContactGroup[] }>('contacts.php?action=groups', { method: 'GET' })
+}
+
+export function fetchContacts(groupId: number) {
+  return apiRequest<{ group: ContactGroup; contacts: PhoneContact[] }>(
+    'contacts.php?action=list&group_id=' + groupId,
+    { method: 'GET' },
+  )
+}
+
+export function createContactGroup(name: string) {
+  return apiRequest<{ message: string; group: ContactGroup; groups: ContactGroup[] }>('contacts.php', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'insert_group', name }),
+  })
+}
+
+export function renameContactGroup(id: number, name: string) {
+  return apiRequest<{ message: string; group: ContactGroup; groups: ContactGroup[] }>('contacts.php', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'rename_group', id, name }),
+  })
+}
+
+export function deleteContactGroup(id: number) {
+  return apiRequest<{ message: string; groups: ContactGroup[] }>('contacts.php', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'delete_group', id }),
+  })
+}
+
+export function createContact(payload: ContactPayload) {
+  return apiRequest<{ message: string; contact: PhoneContact }>('contacts.php', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'insert', ...payload }),
+  })
+}
+
+export function updateContact(id: number, payload: ContactPayload) {
+  return apiRequest<{ message: string; contact: PhoneContact }>('contacts.php', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'edit', id, ...payload }),
+  })
+}
+
+export function deleteContact(id: number) {
+  return apiRequest<{ message: string; deleted: number }>('contacts.php', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'delete', id }),
+  })
+}
+
+export function sendSingleSms(payload: SendSinglePayload) {
+  return apiRequest<SendSingleResult>('sms.php', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'send_single', ...payload }),
+  })
+}
+
+export type SmsLog = {
+  id: number
+  recipient_name: string
+  recipient_phone: string
+  group_id: number | null
+  group_name: string
+  message: string
+  status: 'sent' | 'failed' | string
+  provider_id: string
+  error_message: string
+  sender_name: string
+  created_at: string
+}
+
+export function fetchSmsLogs() {
+  return apiRequest<{ logs: SmsLog[] }>('sms.php?action=list', { method: 'GET' })
+}
+
 export function accessLevelLabel(level: AccessLevel | string | undefined): string {
   return level === 'admin' ? 'مدیر' : 'اپراتور'
 }

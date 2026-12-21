@@ -3,9 +3,11 @@ import { AuthProvider } from './auth/AuthContext'
 import { AdminRoute } from './auth/AdminRoute'
 import { ProtectedRoute } from './auth/ProtectedRoute'
 import { AppShell } from './layout/AppShell'
+import { ContactsPage } from './pages/Contacts'
 import { HomePage } from './pages/Home'
 import { LoginPage } from './pages/Login'
-import { PlaceholderPage } from './pages/PlaceholderPage'
+import { ReportsPage } from './pages/Reports'
+import { SendPage } from './pages/Send'
 import { SettingsPage } from './pages/Settings'
 import { UserFormPage } from './pages/UserForm'
 import { UsersListPage } from './pages/UsersList'
@@ -20,33 +22,9 @@ export default function App() {
           <Route element={<ProtectedRoute />}>
             <Route element={<AppShell />}>
               <Route path="/" element={<HomePage />} />
-              <Route
-                path="/send"
-                element={
-                  <PlaceholderPage
-                    title="ارسال پیامک"
-                    description="از این بخش پیامک برای مخاطبان ارسال می‌شود."
-                  />
-                }
-              />
-              <Route
-                path="/contacts"
-                element={
-                  <PlaceholderPage
-                    title="دفترچه تلفن"
-                    description="از این بخش مخاطبان و شماره‌ها نگهداری می‌شوند."
-                  />
-                }
-              />
-              <Route
-                path="/reports"
-                element={
-                  <PlaceholderPage
-                    title="گزارش پیامک‌های ارسالی"
-                    description="از این بخش تاریخچه پیامک‌های ارسال‌شده مشاهده می‌شود."
-                  />
-                }
-              />
+              <Route path="/send" element={<SendPage />} />
+              <Route path="/contacts" element={<ContactsPage />} />
+              <Route path="/reports" element={<ReportsPage />} />
               <Route element={<AdminRoute />}>
                 <Route path="/users" element={<UsersListPage />} />
                 <Route path="/users/new" element={<UserFormPage mode="insert" />} />
