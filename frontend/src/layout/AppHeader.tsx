@@ -14,6 +14,7 @@ const BASE_NAV_LINKS: NavItem[] = [
 
 const ADMIN_NAV_LINKS: NavItem[] = [
   { to: '/users', label: 'کاربران' },
+  { to: '/activity', label: 'لاگ فعالیت' },
   { to: '/settings', label: 'تنظیمات' },
 ]
 

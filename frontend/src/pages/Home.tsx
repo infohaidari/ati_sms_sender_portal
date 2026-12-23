@@ -35,6 +35,17 @@ const tiles = [
     ),
   },
   {
+    to: '/activity',
+    title: 'لاگ فعالیت',
+    adminOnly: true,
+    desc: 'مشاهده ورود و خروج کاربران و تغییرات مخاطبان و حساب‌ها.',
+    icon: (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M8 6h11M8 12h11M8 18h11M5 6h.01M5 12h.01M5 18h.01" />
+      </svg>
+    ),
+  },
+  {
     to: '/users',
     title: 'کاربران',
     adminOnly: true,

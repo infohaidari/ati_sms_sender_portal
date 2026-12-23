@@ -30,7 +30,7 @@ function request_int_value(string $key, array $json = []): int
 
 function fetch_group_row(int $id): ?array
 {
-    $stmt = db()->prepare('SELECT id, name, created_at FROM contact_groups WHERE id = ? LIMIT 1');
+    $stmt = db()->prepare('SELECT id, name, created_at FROM ati_contact_groups WHERE id = ? LIMIT 1');
     $stmt->bind_param('i', $id);
     $stmt->execute();
     $row = $stmt->get_result()->fetch_assoc();
@@ -42,8 +42,8 @@ function fetch_contact_row(int $id): ?array
 {
     $stmt = db()->prepare(
         'SELECT c.id, c.group_id, c.name, c.phone, c.created_at, g.name AS group_name
-         FROM contacts c
-         INNER JOIN contact_groups g ON g.id = c.group_id
+         FROM ati_contacts c
+         INNER JOIN ati_contact_groups g ON g.id = c.group_id
          WHERE c.id = ?
          LIMIT 1'
     );
@@ -57,10 +57,10 @@ function fetch_contact_row(int $id): ?array
 function group_name_taken(string $name, int $exceptId = 0): bool
 {
     if ($exceptId > 0) {
-        $stmt = db()->prepare('SELECT id FROM contact_groups WHERE name = ? AND id <> ? LIMIT 1');
+        $stmt = db()->prepare('SELECT id FROM ati_contact_groups WHERE name = ? AND id <> ? LIMIT 1');
         $stmt->bind_param('si', $name, $exceptId);
     } else {
-        $stmt = db()->prepare('SELECT id FROM contact_groups WHERE name = ? LIMIT 1');
+        $stmt = db()->prepare('SELECT id FROM ati_contact_groups WHERE name = ? LIMIT 1');
         $stmt->bind_param('s', $name);
     }
     $stmt->execute();
@@ -72,7 +72,7 @@ function group_name_taken(string $name, int $exceptId = 0): bool
 function contact_name_exists_in_group(int $groupId, string $name): bool
 {
     $stmt = db()->prepare(
-        'SELECT id FROM contacts WHERE group_id = ? AND name = ? LIMIT 1'
+        'SELECT id FROM ati_contacts WHERE group_id = ? AND name = ? LIMIT 1'
     );
     $stmt->bind_param('is', $groupId, $name);
     $stmt->execute();
@@ -130,8 +130,8 @@ function list_groups(): array
 {
     $result = db()->query(
         'SELECT g.id, g.name, COUNT(c.id) AS contact_count
-         FROM contact_groups g
-         LEFT JOIN contacts c ON c.group_id = g.id
+         FROM ati_contact_groups g
+         LEFT JOIN ati_contacts c ON c.group_id = g.id
          GROUP BY g.id, g.name
          ORDER BY g.name ASC, g.id ASC'
     );

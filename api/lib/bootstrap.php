@@ -4,7 +4,7 @@ declare(strict_types=1);
 date_default_timezone_set('Asia/Tehran');
 
 header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Headers: Authorization, Content-Type');
+header('Access-Control-Allow-Headers: Authorization, Content-Type, X-Client-Language, X-Client-Timezone, X-Client-Screen, X-Client-Platform');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 header('Content-Type: application/json; charset=utf-8');
 
@@ -76,6 +76,79 @@ function request_value(string $key, array $json = []): string
         return trim((string) $_GET[$key]);
     }
     return '';
+}
+
+function client_ip(): string
+{
+    $ip = trim((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+    if ($ip === '' || filter_var($ip, FILTER_VALIDATE_IP) === false) {
+        return '';
+    }
+    return substr($ip, 0, 45);
+}
+
+function client_user_agent(): string
+{
+    $agent = trim((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+    if ($agent === '') {
+        return '';
+    }
+    if (function_exists('mb_substr')) {
+        return mb_substr($agent, 0, 512);
+    }
+    return substr($agent, 0, 512);
+}
+
+function session_idle_timeout_sql(): string
+{
+    return '1 HOUR';
+}
+
+function claim_expired_session(int $sessionId): bool
+{
+    $stmt = db()->prepare(
+        'DELETE FROM ati_sessions
+         WHERE id = ?
+           AND last_activity_at <= DATE_SUB(NOW(), INTERVAL ' . session_idle_timeout_sql() . ')'
+    );
+    $stmt->bind_param('i', $sessionId);
+    $stmt->execute();
+    $claimed = $stmt->affected_rows === 1;
+    $stmt->close();
+    return $claimed;
+}
+
+function prune_expired_sessions(): void
+{
+    $result = db()->query(
+        'SELECT s.id AS session_id, s.user_id, s.ip_address, s.user_agent,
+                u.username, u.first_name, u.last_name, u.full_name
+         FROM ati_sessions s
+         INNER JOIN ati_users u ON u.id = s.user_id
+         WHERE s.last_activity_at <= DATE_SUB(NOW(), INTERVAL ' . session_idle_timeout_sql() . ')'
+    );
+    while ($row = $result->fetch_assoc()) {
+        $sessionId = (int) $row['session_id'];
+        if (claim_expired_session($sessionId)) {
+            log_session_expiry($row);
+        }
+    }
+    $result->free();
+}
+
+function touch_session(int $sessionId): void
+{
+    $ip = client_ip();
+    $stmt = db()->prepare(
+        'UPDATE ati_sessions
+         SET last_activity_at = NOW(),
+             expires_at = DATE_ADD(NOW(), INTERVAL ' . session_idle_timeout_sql() . '),
+             ip_address = ?
+         WHERE id = ?'
+    );
+    $stmt->bind_param('si', $ip, $sessionId);
+    $stmt->execute();
+    $stmt->close();
 }
 
 function bearer_token(): ?string
@@ -156,10 +229,12 @@ function current_user(): array
 
     $hash = hash('sha256', $token);
     $stmt = db()->prepare(
-        'SELECT u.id, u.username, u.first_name, u.last_name, u.full_name, u.access_level, u.is_active, s.id AS session_id
-         FROM sessions s
-         INNER JOIN users u ON u.id = s.user_id
-         WHERE s.token_hash = ? AND s.expires_at > NOW()
+        'SELECT u.id, u.username, u.first_name, u.last_name, u.full_name, u.access_level, u.is_active,
+                s.id AS session_id, s.ip_address, s.user_agent,
+                (s.last_activity_at > DATE_SUB(NOW(), INTERVAL ' . session_idle_timeout_sql() . ')) AS session_active
+         FROM ati_sessions s
+         INNER JOIN ati_users u ON u.id = s.user_id
+         WHERE s.token_hash = ?
          LIMIT 1'
     );
     $stmt->bind_param('s', $hash);
@@ -170,12 +245,22 @@ function current_user(): array
     if (!$row) {
         json_error('نشست شما منقضی شده است. دوباره وارد شوید.', 401, 'unauthorized');
     }
+    if ((int) $row['session_active'] !== 1) {
+        $sessionId = (int) $row['session_id'];
+        if (claim_expired_session($sessionId)) {
+            log_session_expiry($row);
+        }
+        json_error('نشست شما منقضی شده است. دوباره وارد شوید.', 401, 'unauthorized');
+    }
     if ((int) $row['is_active'] !== 1) {
         json_error('حساب کاربری شما غیرفعال است.', 403, 'inactive');
     }
 
+    $sessionId = (int) $row['session_id'];
+    touch_session($sessionId);
+
     $user = public_user($row);
-    $user['session_id'] = (int) $row['session_id'];
+    $user['session_id'] = $sessionId;
     return $user;
 }
 
@@ -312,3 +397,5 @@ function branding_payload(array $settings): array
         'logo_url' => $logoUrl,
     ];
 }
+
+require_once __DIR__ . '/activity.php';

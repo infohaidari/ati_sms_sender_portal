@@ -1210,6 +1210,10 @@ a {
   text-overflow: ellipsis;
 }
 
+.activity-table .reports-message {
+  max-width: 420px;
+}
+
 .status-pill {
   display: inline-flex;
   align-items: center;

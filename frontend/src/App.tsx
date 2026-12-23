@@ -6,6 +6,7 @@ import { AppShell } from './layout/AppShell'
 import { ContactsPage } from './pages/Contacts'
 import { HomePage } from './pages/Home'
 import { LoginPage } from './pages/Login'
+import { ActivityLogPage } from './pages/ActivityLog'
 import { ReportsPage } from './pages/Reports'
 import { SendPage } from './pages/Send'
 import { SettingsPage } from './pages/Settings'
@@ -29,6 +30,7 @@ export default function App() {
                 <Route path="/users" element={<UsersListPage />} />
                 <Route path="/users/new" element={<UserFormPage mode="insert" />} />
                 <Route path="/users/:id/edit" element={<UserFormPage mode="edit" />} />
+                <Route path="/activity" element={<ActivityLogPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
               </Route>
             </Route>

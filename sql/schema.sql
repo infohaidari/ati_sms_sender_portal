@@ -4,7 +4,7 @@ CREATE DATABASE IF NOT EXISTS `ati_sms_sender`
 
 USE `ati_sms_sender`;
 
-CREATE TABLE IF NOT EXISTS `users` (
+CREATE TABLE IF NOT EXISTS `ati_users` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `username` VARCHAR(64) NOT NULL,
   `password_hash` VARCHAR(255) NOT NULL,
@@ -18,18 +18,22 @@ CREATE TABLE IF NOT EXISTS `users` (
   UNIQUE KEY `uq_users_username` (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS `sessions` (
+CREATE TABLE IF NOT EXISTS `ati_sessions` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `user_id` INT UNSIGNED NOT NULL,
   `token_hash` CHAR(64) NOT NULL,
+  `ip_address` VARCHAR(45) NOT NULL DEFAULT '',
+  `user_agent` VARCHAR(512) NOT NULL DEFAULT '',
   `expires_at` DATETIME NOT NULL,
+  `last_activity_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_sessions_token_hash` (`token_hash`),
   KEY `idx_sessions_user_id` (`user_id`),
   KEY `idx_sessions_expires_at` (`expires_at`),
+  KEY `idx_sessions_last_activity_at` (`last_activity_at`),
   CONSTRAINT `fk_sessions_user`
-    FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+    FOREIGN KEY (`user_id`) REFERENCES `ati_users` (`id`)
     ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -42,7 +46,7 @@ CREATE TABLE IF NOT EXISTS `ati_configuration` (
   PRIMARY KEY (`group`, `key`, `attribute`, `group2`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS `contact_groups` (
+CREATE TABLE IF NOT EXISTS `ati_contact_groups` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `name` VARCHAR(80) NOT NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -50,7 +54,7 @@ CREATE TABLE IF NOT EXISTS `contact_groups` (
   UNIQUE KEY `uq_contact_groups_name` (`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS `contacts` (
+CREATE TABLE IF NOT EXISTS `ati_contacts` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `group_id` INT UNSIGNED NOT NULL,
   `name` VARCHAR(120) NOT NULL,
@@ -60,11 +64,11 @@ CREATE TABLE IF NOT EXISTS `contacts` (
   KEY `idx_contacts_group_name` (`group_id`, `name`),
   KEY `idx_contacts_phone` (`phone`),
   CONSTRAINT `fk_contacts_group`
-    FOREIGN KEY (`group_id`) REFERENCES `contact_groups` (`id`)
+    FOREIGN KEY (`group_id`) REFERENCES `ati_contact_groups` (`id`)
     ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS `sms_logs` (
+CREATE TABLE IF NOT EXISTS `ati_sms_logs` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `user_id` INT UNSIGNED NOT NULL,
   `group_id` INT UNSIGNED NULL DEFAULT NULL,
@@ -81,9 +85,30 @@ CREATE TABLE IF NOT EXISTS `sms_logs` (
   KEY `idx_sms_logs_created_at` (`created_at`),
   KEY `idx_sms_logs_group_id` (`group_id`),
   CONSTRAINT `fk_sms_logs_user`
-    FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+    FOREIGN KEY (`user_id`) REFERENCES `ati_users` (`id`)
     ON DELETE CASCADE,
   CONSTRAINT `fk_sms_logs_group`
-    FOREIGN KEY (`group_id`) REFERENCES `contact_groups` (`id`)
+    FOREIGN KEY (`group_id`) REFERENCES `ati_contact_groups` (`id`)
+    ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `ati_activity_logs` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id` INT UNSIGNED NULL DEFAULT NULL,
+  `username` VARCHAR(64) NOT NULL DEFAULT '',
+  `full_name` VARCHAR(120) NOT NULL DEFAULT '',
+  `action` VARCHAR(40) NOT NULL,
+  `entity_type` VARCHAR(30) NOT NULL DEFAULT '',
+  `entity_id` INT UNSIGNED NULL DEFAULT NULL,
+  `description` TEXT NOT NULL,
+  `ip_address` VARCHAR(45) NOT NULL DEFAULT '',
+  `user_agent_info` JSON NULL DEFAULT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_activity_logs_created_at` (`created_at`),
+  KEY `idx_activity_logs_user_id` (`user_id`),
+  KEY `idx_activity_logs_action` (`action`),
+  CONSTRAINT `fk_activity_logs_user`
+    FOREIGN KEY (`user_id`) REFERENCES `ati_users` (`id`)
     ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

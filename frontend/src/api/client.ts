@@ -17,6 +17,7 @@ type ApiResponse<T> = {
 
 const TOKEN_KEY = 'sms_token'
 const USER_KEY = 'sms_user'
+export const SESSION_EXPIRED_EVENT = 'sms-session-expired'
 
 export type AccessLevel = 'admin' | 'operator'
 
@@ -103,6 +104,19 @@ async function parseResponse<T>(response: Response): Promise<T> {
   return payload.data
 }
 
+function clientAuditHeaders(): Record<string, string> {
+  if (typeof navigator === 'undefined') return {}
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+  const screenSize =
+    typeof screen !== 'undefined' ? `${screen.width}x${screen.height}` : ''
+  return {
+    'X-Client-Language': navigator.language || '',
+    'X-Client-Timezone': timezone,
+    'X-Client-Screen': screenSize,
+    'X-Client-Platform': navigator.platform || '',
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
@@ -116,6 +130,10 @@ export async function apiRequest<T>(
     const token = getToken()
     if (token) headers.set('Authorization', 'Bearer ' + token)
   }
+  const auditHeaders = clientAuditHeaders()
+  for (const [name, value] of Object.entries(auditHeaders)) {
+    if (value && !headers.has(name)) headers.set(name, value)
+  }
 
   let response: Response
   try {
@@ -126,6 +144,7 @@ export async function apiRequest<T>(
 
   if (response.status === 401 && auth) {
     clearSession()
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
   }
 
   return parseResponse<T>(response)
@@ -308,6 +327,51 @@ export type SmsLog = {
 
 export function fetchSmsLogs() {
   return apiRequest<{ logs: SmsLog[] }>('sms.php?action=list', { method: 'GET' })
+}
+
+export type ActivityUserAgentInfo = {
+  raw?: string
+  browser?: { name?: string; version?: string }
+  os?: { name?: string; version?: string }
+  device?: { type?: string }
+  accept_language?: string
+  client_hints?: { ua?: string; platform?: string; mobile?: string }
+  client?: {
+    language?: string
+    timezone?: string
+    screen?: string
+    platform?: string
+  }
+}
+
+export type ActivityLog = {
+  id: number
+  user_id: number | null
+  username: string
+  full_name: string
+  action: string
+  action_label: string
+  entity_type: string
+  entity_id: number | null
+  description: string
+  ip_address: string
+  user_agent_info?: ActivityUserAgentInfo
+  user_agent_raw?: string
+  browser_name?: string
+  browser_version?: string
+  os_name?: string
+  os_version?: string
+  device_type?: string
+  accept_language?: string
+  client_language?: string
+  client_timezone?: string
+  client_screen?: string
+  client_platform?: string
+  created_at: string
+}
+
+export function fetchActivityLogs() {
+  return apiRequest<{ logs: ActivityLog[] }>('activity.php?action=list', { method: 'GET' })
 }
 
 export function accessLevelLabel(level: AccessLevel | string | undefined): string {

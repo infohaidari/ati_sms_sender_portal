@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   createContact,
   fetchContactGroups,
@@ -8,6 +8,7 @@ import {
 } from '../api/client'
 
 export function SendPage() {
+  const navigate = useNavigate()
   const [groups, setGroups] = useState<ContactGroup[]>([])
   const [recipientName, setRecipientName] = useState('')
   const [groupId, setGroupId] = useState(0)
@@ -24,6 +25,7 @@ export function SendPage() {
     groupId: number
     groupName: string
   }>(null)
+  const [reportPrompt, setReportPrompt] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -46,10 +48,20 @@ export function SendPage() {
     }
   }, [])
 
+  function askReport() {
+    setReportPrompt(true)
+  }
+
+  function closeSavePrompt() {
+    setSavePrompt(null)
+    askReport()
+  }
+
   async function onSend(e: FormEvent) {
     e.preventDefault()
     setError('')
     setSuccess('')
+    setReportPrompt(false)
     if (!recipientName.trim()) {
       setError('نام گیرنده را وارد کنید.')
       return
@@ -75,7 +87,7 @@ export function SendPage() {
         recipient_phone: recipientPhone.trim(),
         message: messageText.trim(),
       })
-      setSuccess(result.message)
+      setSuccess(result.message || 'پیامک با موفقیت ارسال شد.')
       if (!result.contact_exists) {
         setSavePrompt({
           name: result.recipient_name,
@@ -83,8 +95,11 @@ export function SendPage() {
           groupId: result.group_id,
           groupName: result.group_name,
         })
+      } else {
+        askReport()
       }
     } catch (err) {
+      setSuccess('')
       setError(err instanceof Error ? err.message : 'ارسال پیامک انجام نشد.')
     } finally {
       setSending(false)
@@ -102,7 +117,7 @@ export function SendPage() {
         phone: savePrompt.phone,
       })
       setSuccess('پیامک ارسال شد و اطلاعات گیرنده در دفترچه تلفن ذخیره شد.')
-      setSavePrompt(null)
+      closeSavePrompt()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ذخیره مخاطب انجام نشد.')
     } finally {
@@ -204,7 +219,7 @@ export function SendPage() {
               <button
                 type="button"
                 className="btn btn-danger"
-                onClick={() => setSavePrompt(null)}
+                onClick={closeSavePrompt}
                 disabled={savingContact}
               >
                 خیر
@@ -216,6 +231,31 @@ export function SendPage() {
                 disabled={savingContact}
               >
                 {savingContact ? 'لطفا منتظر بمانید' : 'بله'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {reportPrompt ? (
+        <div className="personnel-dialog-backdrop" role="presentation">
+          <div className="personnel-dialog" role="dialog" aria-modal="true" aria-labelledby="view-report-title">
+            <h3 id="view-report-title">آیا می‌خواهید گزارش ارسال انجام‌شده را ببینید؟</h3>
+            <p>در صورت تأیید، صفحه گزارش پیامک‌های ارسالی باز می‌شود.</p>
+            <div className="personnel-dialog-actions">
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => setReportPrompt(false)}
+              >
+                خیر
+              </button>
+              <button
+                type="button"
+                className="btn btn-success"
+                onClick={() => navigate('/reports')}
+              >
+                بله
               </button>
             </div>
           </div>

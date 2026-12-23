@@ -15,6 +15,7 @@ import {
   getToken,
   loginRequest,
   logoutRequest,
+  SESSION_EXPIRED_EVENT,
   setSession,
   type AuthUser,
   type Branding,
@@ -71,6 +72,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     applyDocumentBranding(branding)
   }, [branding])
+
+  useEffect(() => {
+    function onSessionExpired() {
+      clearSession()
+      setUser(null)
+    }
+    window.addEventListener(SESSION_EXPIRED_EVENT, onSessionExpired)
+    return () => {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, onSessionExpired)
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false

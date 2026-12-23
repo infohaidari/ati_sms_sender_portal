@@ -5,7 +5,7 @@ require __DIR__ . '/lib/bootstrap.php';
 require __DIR__ . '/lib/phonebook.php';
 
 try {
-    current_user();
+    $actor = current_user();
     $json = read_json_body();
     $action = request_value('action', $json);
     if ($action === '') {
@@ -25,8 +25,8 @@ try {
 
         $stmt = db()->prepare(
             'SELECT c.id, c.group_id, c.name, c.phone, c.created_at, g.name AS group_name
-             FROM contacts c
-             INNER JOIN contact_groups g ON g.id = c.group_id
+             FROM ati_contacts c
+             INNER JOIN ati_contact_groups g ON g.id = c.group_id
              WHERE c.group_id = ?
              ORDER BY c.name ASC, c.id ASC'
         );
@@ -55,11 +55,18 @@ try {
         if (group_name_taken($name)) {
             json_error('این نام گروه قبلاً ثبت شده است.', 422, 'duplicate');
         }
-        $stmt = db()->prepare('INSERT INTO contact_groups (name) VALUES (?)');
+        $stmt = db()->prepare('INSERT INTO ati_contact_groups (name) VALUES (?)');
         $stmt->bind_param('s', $name);
         $stmt->execute();
         $id = (int) $stmt->insert_id;
         $stmt->close();
+        write_activity_log(
+            $actor,
+            'group_insert',
+            'گروه «' . $name . '» ثبت شد.',
+            'group',
+            $id
+        );
         json_ok([
             'message' => 'گروه با موفقیت ثبت شد.',
             'group' => public_group(fetch_group_row($id) ?? ['id' => $id, 'name' => $name]),
@@ -78,10 +85,18 @@ try {
         if (group_name_taken($name, $id)) {
             json_error('این نام گروه قبلاً ثبت شده است.', 422, 'duplicate');
         }
-        $stmt = db()->prepare('UPDATE contact_groups SET name = ? WHERE id = ?');
+        $oldName = (string) $group['name'];
+        $stmt = db()->prepare('UPDATE ati_contact_groups SET name = ? WHERE id = ?');
         $stmt->bind_param('si', $name, $id);
         $stmt->execute();
         $stmt->close();
+        write_activity_log(
+            $actor,
+            'group_rename',
+            'نام گروه از «' . $oldName . '» به «' . $name . '» تغییر کرد.',
+            'group',
+            $id
+        );
         json_ok([
             'message' => 'نام گروه ذخیره شد.',
             'group' => public_group(fetch_group_row($id) ?? ['id' => $id, 'name' => $name]),
@@ -95,10 +110,24 @@ try {
         if (!$group) {
             json_error('گروه مورد نظر یافت نشد.', 404, 'not_found');
         }
-        $stmt = db()->prepare('DELETE FROM contact_groups WHERE id = ?');
+        $countStmt = db()->prepare('SELECT COUNT(*) AS total FROM ati_contacts WHERE group_id = ?');
+        $countStmt->bind_param('i', $id);
+        $countStmt->execute();
+        $contactCount = (int) ($countStmt->get_result()->fetch_assoc()['total'] ?? 0);
+        $countStmt->close();
+
+        $stmt = db()->prepare('DELETE FROM ati_contact_groups WHERE id = ?');
         $stmt->bind_param('i', $id);
         $stmt->execute();
         $stmt->close();
+        write_activity_log(
+            $actor,
+            'group_delete',
+            'گروه «' . (string) $group['name'] . '» حذف شد' .
+                ($contactCount > 0 ? ' و ' . $contactCount . ' مخاطب آن نیز پاک شد.' : '.'),
+            'group',
+            $id
+        );
         json_ok([
             'message' => 'گروه حذف شد.',
             'groups' => list_groups(),
@@ -114,11 +143,19 @@ try {
         $name = request_value('name', $json);
         $phone = validate_contact_fields($name, request_value('phone', $json));
 
-        $stmt = db()->prepare('INSERT INTO contacts (group_id, name, phone) VALUES (?, ?, ?)');
+        $stmt = db()->prepare('INSERT INTO ati_contacts (group_id, name, phone) VALUES (?, ?, ?)');
         $stmt->bind_param('iss', $groupId, $name, $phone);
         $stmt->execute();
         $id = (int) $stmt->insert_id;
         $stmt->close();
+
+        write_activity_log(
+            $actor,
+            'contact_insert',
+            'مخاطب «' . $name . '» با شماره ' . $phone . ' در گروه «' . (string) $group['name'] . '» ثبت شد.',
+            'contact',
+            $id
+        );
 
         json_ok([
             'message' => 'مخاطب در دفترچه تلفن ذخیره شد.',
@@ -149,10 +186,19 @@ try {
         $name = request_value('name', $json);
         $phone = validate_contact_fields($name, request_value('phone', $json));
 
-        $stmt = db()->prepare('UPDATE contacts SET group_id = ?, name = ?, phone = ? WHERE id = ?');
+        $stmt = db()->prepare('UPDATE ati_contacts SET group_id = ?, name = ?, phone = ? WHERE id = ?');
         $stmt->bind_param('issi', $groupId, $name, $phone, $id);
         $stmt->execute();
         $stmt->close();
+
+        write_activity_log(
+            $actor,
+            'contact_edit',
+            'مخاطب «' . (string) $row['name'] . '» ویرایش شد: نام «' . $name . '»، شماره ' . $phone .
+                '، گروه «' . (string) $group['name'] . '».',
+            'contact',
+            $id
+        );
 
         json_ok([
             'message' => 'اطلاعات مخاطب ذخیره شد.',
@@ -166,10 +212,18 @@ try {
         if (!$row) {
             json_error('مخاطب مورد نظر یافت نشد.', 404, 'not_found');
         }
-        $stmt = db()->prepare('DELETE FROM contacts WHERE id = ?');
+        $stmt = db()->prepare('DELETE FROM ati_contacts WHERE id = ?');
         $stmt->bind_param('i', $id);
         $stmt->execute();
         $stmt->close();
+        write_activity_log(
+            $actor,
+            'contact_delete',
+            'مخاطب «' . (string) $row['name'] . '» با شماره ' . (string) $row['phone'] .
+                ' از گروه «' . (string) ($row['group_name'] ?? '') . '» حذف شد.',
+            'contact',
+            $id
+        );
         json_ok([
             'message' => 'مخاطب حذف شد.',
             'deleted' => $id,

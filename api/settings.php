@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/lib/bootstrap.php';
+require __DIR__ . '/lib/melipayamak.php';
 
 $action = request_value('action');
 $json = [];
@@ -149,6 +150,8 @@ function save_sms_settings(array $json): never
     if (mb_strlen($url) > 255) {
         json_error('آدرس سرور طولانی است.', 422, 'validation');
     }
+
+    $source = normalize_sms_source($source, $username, $password);
 
     save_config_group('config_sms', [
         'txt_sms_user_name_maktabsoft' => $username,

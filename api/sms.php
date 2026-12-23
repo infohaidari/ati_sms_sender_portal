@@ -39,14 +39,21 @@ try {
             'SELECT l.id, l.recipient_name, l.recipient_phone, l.group_id, l.group_name, l.message,
                     l.status, l.provider_id, l.error_message, l.created_at,
                     u.username, u.first_name, u.last_name
-             FROM sms_logs l
-             INNER JOIN users u ON u.id = l.user_id
+             FROM ati_sms_logs l
+             INNER JOIN ati_users u ON u.id = l.user_id
              ORDER BY l.created_at DESC, l.id DESC'
         );
         $rows = [];
         while ($row = $result->fetch_assoc()) {
             $rows[] = public_sms_log($row);
         }
+        write_activity_log(
+            $user,
+            'reports_view',
+            'مشاهده گزارش پیامک‌های ارسالی',
+            'report',
+            null
+        );
         json_ok(['logs' => $rows]);
     }
 

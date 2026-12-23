@@ -47,7 +47,7 @@ function fetch_user_row(int $id): ?array
 {
     $stmt = db()->prepare(
         'SELECT id, username, first_name, last_name, full_name, access_level, is_active
-         FROM users
+         FROM ati_users
          WHERE id = ?
          LIMIT 1'
     );
@@ -61,10 +61,10 @@ function fetch_user_row(int $id): ?array
 function username_taken(string $username, int $exceptId = 0): bool
 {
     if ($exceptId > 0) {
-        $stmt = db()->prepare('SELECT id FROM users WHERE username = ? AND id <> ? LIMIT 1');
+        $stmt = db()->prepare('SELECT id FROM ati_users WHERE username = ? AND id <> ? LIMIT 1');
         $stmt->bind_param('si', $username, $exceptId);
     } else {
-        $stmt = db()->prepare('SELECT id FROM users WHERE username = ? LIMIT 1');
+        $stmt = db()->prepare('SELECT id FROM ati_users WHERE username = ? LIMIT 1');
         $stmt->bind_param('s', $username);
     }
     $stmt->execute();
@@ -75,7 +75,7 @@ function username_taken(string $username, int $exceptId = 0): bool
 
 function admin_count(): int
 {
-    $result = db()->query("SELECT COUNT(*) AS total FROM users WHERE access_level = 'admin' AND is_active = 1");
+    $result = db()->query("SELECT COUNT(*) AS total FROM ati_users WHERE access_level = 'admin' AND is_active = 1");
     $row = $result->fetch_assoc();
     return (int) ($row['total'] ?? 0);
 }
@@ -125,7 +125,7 @@ try {
     if ($_SERVER['REQUEST_METHOD'] === 'GET' && $action === 'list') {
         $result = db()->query(
             'SELECT id, username, first_name, last_name, full_name, access_level
-             FROM users
+             FROM ati_users
              ORDER BY last_name ASC, first_name ASC, id ASC'
         );
         $rows = [];
@@ -167,13 +167,22 @@ try {
         $fullName = compose_full_name($firstName, $lastName);
         $hash = password_hash($password, PASSWORD_DEFAULT);
         $stmt = db()->prepare(
-            'INSERT INTO users (username, password_hash, first_name, last_name, full_name, access_level, is_active)
+            'INSERT INTO ati_users (username, password_hash, first_name, last_name, full_name, access_level, is_active)
              VALUES (?, ?, ?, ?, ?, ?, 1)'
         );
         $stmt->bind_param('ssssss', $username, $hash, $firstName, $lastName, $fullName, $accessLevel);
         $stmt->execute();
         $id = (int) $stmt->insert_id;
         $stmt->close();
+
+        write_activity_log(
+            $actor,
+            'user_insert',
+            'کاربر «' . $fullName . '» با نام کاربری ' . $username .
+                ' و سطح ' . ($accessLevel === 'admin' ? 'مدیر' : 'اپراتور') . ' ثبت شد.',
+            'user',
+            $id
+        );
 
         json_ok([
             'message' => 'کاربر با موفقیت ثبت شد.',
@@ -217,14 +226,14 @@ try {
         if ($password !== '') {
             $hash = password_hash($password, PASSWORD_DEFAULT);
             $stmt = db()->prepare(
-                'UPDATE users
+                'UPDATE ati_users
                  SET username = ?, password_hash = ?, first_name = ?, last_name = ?, full_name = ?, access_level = ?
                  WHERE id = ?'
             );
             $stmt->bind_param('ssssssi', $username, $hash, $firstName, $lastName, $fullName, $accessLevel, $id);
         } else {
             $stmt = db()->prepare(
-                'UPDATE users
+                'UPDATE ati_users
                  SET username = ?, first_name = ?, last_name = ?, full_name = ?, access_level = ?
                  WHERE id = ?'
             );
@@ -232,6 +241,21 @@ try {
         }
         $stmt->execute();
         $stmt->close();
+
+        $editNote = 'اطلاعات کاربر «' . $fullName . '» (' . $username . ') ویرایش شد.';
+        if ($password !== '') {
+            $editNote .= ' رمز عبور تغییر کرد.';
+        }
+        if ((string) $row['access_level'] !== $accessLevel) {
+            $editNote .= ' سطح دسترسی به ' . ($accessLevel === 'admin' ? 'مدیر' : 'اپراتور') . ' تغییر کرد.';
+        }
+        write_activity_log(
+            $actor,
+            'user_edit',
+            $editNote,
+            'user',
+            $id
+        );
 
         json_ok([
             'message' => 'اطلاعات کاربر ذخیره شد.',
@@ -265,12 +289,31 @@ try {
             json_error('حذف آخرین مدیر سامانه ممکن نیست.', 422, 'last_admin');
         }
 
-        $stmt = db()->prepare('DELETE FROM users WHERE id = ?');
+        $deletedUsers = [];
+        foreach ($ids as $id) {
+            $deletedUsers[] = fetch_user_row($id);
+        }
+
+        $stmt = db()->prepare('DELETE FROM ati_users WHERE id = ?');
         foreach ($ids as $id) {
             $stmt->bind_param('i', $id);
             $stmt->execute();
         }
         $stmt->close();
+
+        foreach ($deletedUsers as $deleted) {
+            if (!$deleted) {
+                continue;
+            }
+            $deletedName = compose_full_name((string) $deleted['first_name'], (string) $deleted['last_name']);
+            write_activity_log(
+                $actor,
+                'user_delete',
+                'کاربر «' . $deletedName . '» با نام کاربری ' . (string) $deleted['username'] . ' حذف شد.',
+                'user',
+                (int) $deleted['id']
+            );
+        }
 
         json_ok([
             'message' => 'کاربر انتخاب‌شده حذف شد.',

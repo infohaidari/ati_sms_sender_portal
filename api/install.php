@@ -87,6 +87,38 @@ function split_full_name(string $fullName): array
     return [$first, $last];
 }
 
+function table_row_count(mysqli $db, string $table): int
+{
+    $result = $db->query('SELECT COUNT(*) AS total FROM `' . $table . '`');
+    $row = $result->fetch_assoc();
+    $result->free();
+    return (int) ($row['total'] ?? 0);
+}
+
+function rename_table_with_prefix(mysqli $db, string $oldName, string $newName): void
+{
+    $oldExists = table_exists($db, $oldName);
+    $newExists = table_exists($db, $newName);
+
+    if ($oldExists && !$newExists) {
+        $db->query('RENAME TABLE `' . $oldName . '` TO `' . $newName . '`');
+        out('جدول ' . $oldName . ' به ' . $newName . ' تغییر نام یافت.');
+        return;
+    }
+
+    if ($oldExists && $newExists) {
+        if (table_row_count($db, $newName) === 0) {
+            $db->query('DROP TABLE `' . $newName . '`');
+            $db->query('RENAME TABLE `' . $oldName . '` TO `' . $newName . '`');
+            out('جدول ' . $oldName . ' به ' . $newName . ' تغییر نام یافت.');
+            return;
+        }
+        throw new RuntimeException(
+            'هر دو جدول ' . $oldName . ' و ' . $newName . ' داده دارند و تغییر نام ممکن نیست.'
+        );
+    }
+}
+
 $cfg = require __DIR__ . '/config/db.php';
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
@@ -101,8 +133,14 @@ try {
     );
     $server->select_db($dbName);
 
+    rename_table_with_prefix($server, 'users', 'ati_users');
+    rename_table_with_prefix($server, 'sessions', 'ati_sessions');
+    rename_table_with_prefix($server, 'contact_groups', 'ati_contact_groups');
+    rename_table_with_prefix($server, 'contacts', 'ati_contacts');
+    rename_table_with_prefix($server, 'sms_logs', 'ati_sms_logs');
+
     $server->query(
-        'CREATE TABLE IF NOT EXISTS `users` (
+        'CREATE TABLE IF NOT EXISTS `ati_users` (
           `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
           `username` VARCHAR(64) NOT NULL,
           `password_hash` VARCHAR(255) NOT NULL,
@@ -117,20 +155,20 @@ try {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
 
-    if (!column_exists($server, 'users', 'first_name')) {
-        $server->query("ALTER TABLE `users` ADD COLUMN `first_name` VARCHAR(60) NOT NULL DEFAULT '' AFTER `password_hash`");
+    if (!column_exists($server, 'ati_users', 'first_name')) {
+        $server->query("ALTER TABLE `ati_users` ADD COLUMN `first_name` VARCHAR(60) NOT NULL DEFAULT '' AFTER `password_hash`");
         out('ستون نام به جدول کاربران اضافه شد.');
     }
-    if (!column_exists($server, 'users', 'last_name')) {
-        $server->query("ALTER TABLE `users` ADD COLUMN `last_name` VARCHAR(60) NOT NULL DEFAULT '' AFTER `first_name`");
+    if (!column_exists($server, 'ati_users', 'last_name')) {
+        $server->query("ALTER TABLE `ati_users` ADD COLUMN `last_name` VARCHAR(60) NOT NULL DEFAULT '' AFTER `first_name`");
         out('ستون نام خانوادگی به جدول کاربران اضافه شد.');
     }
-    if (!column_exists($server, 'users', 'access_level')) {
-        $server->query("ALTER TABLE `users` ADD COLUMN `access_level` ENUM('admin', 'operator') NOT NULL DEFAULT 'operator' AFTER `full_name`");
+    if (!column_exists($server, 'ati_users', 'access_level')) {
+        $server->query("ALTER TABLE `ati_users` ADD COLUMN `access_level` ENUM('admin', 'operator') NOT NULL DEFAULT 'operator' AFTER `full_name`");
         out('ستون سطح دسترسی به جدول کاربران اضافه شد.');
     }
 
-    $result = $server->query('SELECT id, username, full_name, first_name, last_name, access_level FROM users');
+    $result = $server->query('SELECT id, username, full_name, first_name, last_name, access_level FROM ati_users');
     while ($row = $result->fetch_assoc()) {
         $first = trim((string) $row['first_name']);
         $last = trim((string) $row['last_name']);
@@ -154,7 +192,7 @@ try {
         if ($changed) {
             $id = (int) $row['id'];
             $stmt = $server->prepare(
-                'UPDATE users SET first_name = ?, last_name = ?, full_name = ?, access_level = ? WHERE id = ?'
+                'UPDATE ati_users SET first_name = ?, last_name = ?, full_name = ?, access_level = ? WHERE id = ?'
             );
             $stmt->bind_param('ssssi', $first, $last, $full, $level, $id);
             $stmt->execute();
@@ -164,21 +202,49 @@ try {
     $result->free();
 
     $server->query(
-        'CREATE TABLE IF NOT EXISTS `sessions` (
+        'CREATE TABLE IF NOT EXISTS `ati_sessions` (
           `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
           `user_id` INT UNSIGNED NOT NULL,
           `token_hash` CHAR(64) NOT NULL,
+          `ip_address` VARCHAR(45) NOT NULL DEFAULT \'\',
+          `user_agent` VARCHAR(512) NOT NULL DEFAULT \'\',
           `expires_at` DATETIME NOT NULL,
+          `last_activity_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           PRIMARY KEY (`id`),
           UNIQUE KEY `uq_sessions_token_hash` (`token_hash`),
           KEY `idx_sessions_user_id` (`user_id`),
           KEY `idx_sessions_expires_at` (`expires_at`),
+          KEY `idx_sessions_last_activity_at` (`last_activity_at`),
           CONSTRAINT `fk_sessions_user`
-            FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+            FOREIGN KEY (`user_id`) REFERENCES `ati_users` (`id`)
             ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
+
+    if (!column_exists($server, 'ati_sessions', 'ip_address')) {
+        $server->query("ALTER TABLE `ati_sessions` ADD COLUMN `ip_address` VARCHAR(45) NOT NULL DEFAULT '' AFTER `token_hash`");
+        out('ستون آی‌پی به جدول نشست‌ها اضافه شد.');
+    }
+    if (!column_exists($server, 'ati_sessions', 'user_agent')) {
+        $server->query("ALTER TABLE `ati_sessions` ADD COLUMN `user_agent` VARCHAR(512) NOT NULL DEFAULT '' AFTER `ip_address`");
+        out('ستون مرورگر به جدول نشست‌ها اضافه شد.');
+    }
+    if (!column_exists($server, 'ati_sessions', 'last_activity_at')) {
+        $server->query("ALTER TABLE `ati_sessions` ADD COLUMN `last_activity_at` DATETIME NULL AFTER `expires_at`");
+        $server->query('UPDATE `ati_sessions` SET `last_activity_at` = `created_at` WHERE `last_activity_at` IS NULL');
+        $server->query('ALTER TABLE `ati_sessions` MODIFY COLUMN `last_activity_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP');
+        out('ستون آخرین فعالیت به جدول نشست‌ها اضافه شد.');
+    }
+
+    $indexCheck = $server->query("SHOW INDEX FROM `ati_sessions` WHERE Key_name = 'idx_sessions_last_activity_at'");
+    if ($indexCheck && $indexCheck->num_rows === 0) {
+        $server->query('ALTER TABLE `ati_sessions` ADD KEY `idx_sessions_last_activity_at` (`last_activity_at`)');
+        out('ایندکس آخرین فعالیت به جدول نشست‌ها اضافه شد.');
+    }
+    if ($indexCheck) {
+        $indexCheck->free();
+    }
 
     $server->query(
         'CREATE TABLE IF NOT EXISTS `ati_configuration` (
@@ -192,7 +258,7 @@ try {
     );
 
     $server->query(
-        'CREATE TABLE IF NOT EXISTS `contact_groups` (
+        'CREATE TABLE IF NOT EXISTS `ati_contact_groups` (
           `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
           `name` VARCHAR(80) NOT NULL,
           `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -202,7 +268,7 @@ try {
     );
 
     $server->query(
-        'CREATE TABLE IF NOT EXISTS `contacts` (
+        'CREATE TABLE IF NOT EXISTS `ati_contacts` (
           `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
           `group_id` INT UNSIGNED NOT NULL,
           `name` VARCHAR(120) NOT NULL,
@@ -212,13 +278,13 @@ try {
           KEY `idx_contacts_group_name` (`group_id`, `name`),
           KEY `idx_contacts_phone` (`phone`),
           CONSTRAINT `fk_contacts_group`
-            FOREIGN KEY (`group_id`) REFERENCES `contact_groups` (`id`)
+            FOREIGN KEY (`group_id`) REFERENCES `ati_contact_groups` (`id`)
             ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
 
     $server->query(
-        'CREATE TABLE IF NOT EXISTS `sms_logs` (
+        'CREATE TABLE IF NOT EXISTS `ati_sms_logs` (
           `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
           `user_id` INT UNSIGNED NOT NULL,
           `group_id` INT UNSIGNED NULL DEFAULT NULL,
@@ -235,18 +301,46 @@ try {
           KEY `idx_sms_logs_created_at` (`created_at`),
           KEY `idx_sms_logs_group_id` (`group_id`),
           CONSTRAINT `fk_sms_logs_user`
-            FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+            FOREIGN KEY (`user_id`) REFERENCES `ati_users` (`id`)
             ON DELETE CASCADE,
           CONSTRAINT `fk_sms_logs_group`
-            FOREIGN KEY (`group_id`) REFERENCES `contact_groups` (`id`)
+            FOREIGN KEY (`group_id`) REFERENCES `ati_contact_groups` (`id`)
             ON DELETE SET NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
 
-    $groupCount = $server->query('SELECT COUNT(*) AS total FROM contact_groups')->fetch_assoc();
+    $server->query(
+        'CREATE TABLE IF NOT EXISTS `ati_activity_logs` (
+          `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+          `user_id` INT UNSIGNED NULL DEFAULT NULL,
+          `username` VARCHAR(64) NOT NULL DEFAULT \'\',
+          `full_name` VARCHAR(120) NOT NULL DEFAULT \'\',
+          `action` VARCHAR(40) NOT NULL,
+          `entity_type` VARCHAR(30) NOT NULL DEFAULT \'\',
+          `entity_id` INT UNSIGNED NULL DEFAULT NULL,
+          `description` TEXT NOT NULL,
+          `ip_address` VARCHAR(45) NOT NULL DEFAULT \'\',
+          `user_agent_info` JSON NULL DEFAULT NULL,
+          `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          KEY `idx_activity_logs_created_at` (`created_at`),
+          KEY `idx_activity_logs_user_id` (`user_id`),
+          KEY `idx_activity_logs_action` (`action`),
+          CONSTRAINT `fk_activity_logs_user`
+            FOREIGN KEY (`user_id`) REFERENCES `ati_users` (`id`)
+            ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    if (!column_exists($server, 'ati_activity_logs', 'user_agent_info')) {
+        $server->query('ALTER TABLE `ati_activity_logs` ADD COLUMN `user_agent_info` JSON NULL DEFAULT NULL AFTER `ip_address`');
+        out('ستون اطلاعات مرورگر به جدول لاگ فعالیت اضافه شد.');
+    }
+    out('جدول لاگ فعالیت کاربر آماده است.');
+
+    $groupCount = $server->query('SELECT COUNT(*) AS total FROM ati_contact_groups')->fetch_assoc();
     if ((int) ($groupCount['total'] ?? 0) === 0) {
         $defaultGroup = 'عمومی';
-        $stmt = $server->prepare('INSERT INTO contact_groups (name) VALUES (?)');
+        $stmt = $server->prepare('INSERT INTO ati_contact_groups (name) VALUES (?)');
         $stmt->bind_param('s', $defaultGroup);
         $stmt->execute();
         $stmt->close();
@@ -261,7 +355,7 @@ try {
     $adminLevel = 'admin';
     $hash = password_hash($adminPass, PASSWORD_DEFAULT);
 
-    $stmt = $server->prepare('SELECT id FROM users WHERE username = ? LIMIT 1');
+    $stmt = $server->prepare('SELECT id FROM ati_users WHERE username = ? LIMIT 1');
     $stmt->bind_param('s', $adminUser);
     $stmt->execute();
     $exists = $stmt->get_result()->fetch_assoc();
@@ -269,7 +363,7 @@ try {
 
     if (!$exists) {
         $stmt = $server->prepare(
-            'INSERT INTO users (username, password_hash, first_name, last_name, full_name, access_level, is_active)
+            'INSERT INTO ati_users (username, password_hash, first_name, last_name, full_name, access_level, is_active)
              VALUES (?, ?, ?, ?, ?, ?, 1)'
         );
         $stmt->bind_param('ssssss', $adminUser, $hash, $adminFirst, $adminLast, $adminName, $adminLevel);
@@ -278,7 +372,7 @@ try {
         out('کاربر مدیر ساخته شد: admin / Admin@123');
     } else {
         $stmt = $server->prepare(
-            "UPDATE users SET access_level = 'admin' WHERE username = ?"
+            "UPDATE ati_users SET access_level = 'admin' WHERE username = ?"
         );
         $stmt->bind_param('s', $adminUser);
         $stmt->execute();
@@ -315,12 +409,13 @@ try {
             upsert_config_value($server, 'config', 'logo_path', $logoPath);
             out('تنظیمات موسسه از جدول قبلی منتقل شد.');
         }
-        if (table_exists($server, 'settings_legacy')) {
-            $server->query('DROP TABLE `settings`');
-        } else {
-            $server->query('RENAME TABLE `settings` TO `settings_legacy`');
-        }
-        out('جدول قدیمی settings کنار گذاشته شد.');
+        $server->query('DROP TABLE `settings`');
+        out('جدول قدیمی settings حذف شد.');
+    }
+
+    if (table_exists($server, 'settings_legacy')) {
+        $server->query('DROP TABLE `settings_legacy`');
+        out('جدول settings_legacy حذف شد.');
     }
 
     seed_config_value_if_missing($server, 'config', 'txt_markaz_name', $orgName);
