@@ -273,6 +273,8 @@ try {
           `group_id` INT UNSIGNED NOT NULL,
           `name` VARCHAR(120) NOT NULL,
           `phone` VARCHAR(20) NOT NULL,
+          `title` VARCHAR(120) NOT NULL DEFAULT \'\',
+          `description` TEXT NOT NULL,
           `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           PRIMARY KEY (`id`),
           KEY `idx_contacts_group_name` (`group_id`, `name`),
@@ -282,6 +284,16 @@ try {
             ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
+    if (!column_exists($server, 'ati_contacts', 'title')) {
+        $server->query("ALTER TABLE `ati_contacts` ADD COLUMN `title` VARCHAR(120) NOT NULL DEFAULT '' AFTER `phone`");
+        out('ستون عنوان به جدول مخاطبین اضافه شد.');
+    }
+    if (!column_exists($server, 'ati_contacts', 'description')) {
+        $server->query('ALTER TABLE `ati_contacts` ADD COLUMN `description` TEXT NULL AFTER `title`');
+        $server->query("UPDATE `ati_contacts` SET `description` = '' WHERE `description` IS NULL");
+        $server->query('ALTER TABLE `ati_contacts` MODIFY COLUMN `description` TEXT NOT NULL');
+        out('ستون توضیحات به جدول مخاطبین اضافه شد.');
+    }
 
     $server->query(
         'CREATE TABLE IF NOT EXISTS `ati_sms_logs` (

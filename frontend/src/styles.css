@@ -1139,13 +1139,23 @@ a {
 
 .contact-form-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: 12px;
 }
 
+.contact-form-grid .contact-description-field,
 .contact-form-grid .form-actions {
   grid-column: 1 / -1;
+}
+
+.contact-form-grid .form-actions {
   padding-top: 0;
+}
+
+.contact-description-cell {
+  max-width: 280px;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .simple-table-wrap {

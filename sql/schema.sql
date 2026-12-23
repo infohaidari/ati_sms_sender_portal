@@ -59,6 +59,8 @@ CREATE TABLE IF NOT EXISTS `ati_contacts` (
   `group_id` INT UNSIGNED NOT NULL,
   `name` VARCHAR(120) NOT NULL,
   `phone` VARCHAR(20) NOT NULL,
+  `title` VARCHAR(120) NOT NULL DEFAULT '',
+  `description` TEXT NOT NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_contacts_group_name` (`group_id`, `name`),

@@ -16,9 +16,11 @@ import {
 type ContactForm = {
   name: string
   phone: string
+  title: string
+  description: string
 }
 
-const EMPTY_CONTACT: ContactForm = { name: '', phone: '' }
+const EMPTY_CONTACT: ContactForm = { name: '', phone: '', title: '', description: '' }
 
 export function ContactsPage() {
   const [groups, setGroups] = useState<ContactGroup[]>([])
@@ -96,7 +98,12 @@ export function ContactsPage() {
   const filtered = useMemo(() => {
     const q = query.trim()
     if (!q) return contacts
-    return contacts.filter((contact) => contact.name.includes(q) || contact.phone.includes(q))
+    return contacts.filter((contact) =>
+      contact.name.includes(q) ||
+      contact.phone.includes(q) ||
+      (contact.title || '').includes(q) ||
+      (contact.description || '').includes(q)
+    )
   }, [contacts, query])
 
   async function onSelectGroup(id: number) {
@@ -172,6 +179,8 @@ export function ContactsPage() {
         group_id: selectedGroupId,
         name: contactForm.name.trim(),
         phone: contactForm.phone.trim(),
+        title: contactForm.title.trim(),
+        description: contactForm.description.trim(),
       }
       const data = editingId ? await updateContact(editingId, payload) : await createContact(payload)
       setContactForm(EMPTY_CONTACT)
@@ -312,6 +321,23 @@ export function ContactsPage() {
                     onChange={(e) => setContactForm((prev) => ({ ...prev, phone: e.target.value }))}
                   />
                 </label>
+                <label className="field">
+                  <span className="field-label">عنوان</span>
+                  <input
+                    className="input-control"
+                    value={contactForm.title}
+                    onChange={(e) => setContactForm((prev) => ({ ...prev, title: e.target.value }))}
+                  />
+                </label>
+                <label className="field contact-description-field">
+                  <span className="field-label">توضیحات</span>
+                  <textarea
+                    className="input-control"
+                    rows={3}
+                    value={contactForm.description}
+                    onChange={(e) => setContactForm((prev) => ({ ...prev, description: e.target.value }))}
+                  />
+                </label>
                 <div className="form-actions">
                   <button className="btn btn-primary" type="submit" disabled={saving}>
                     {editingId ? 'ذخیره ویرایش' : 'ثبت مخاطب'}
@@ -345,24 +371,28 @@ export function ContactsPage() {
                   <thead>
                     <tr>
                       <th>نام</th>
+                      <th>عنوان</th>
                       <th>شماره</th>
+                      <th>توضیحات</th>
                       <th>عملیات</th>
                     </tr>
                   </thead>
                   <tbody>
                     {loadingContacts ? (
                       <tr>
-                        <td colSpan={3} className="simple-empty">در حال بارگذاری...</td>
+                        <td colSpan={5} className="simple-empty">در حال بارگذاری...</td>
                       </tr>
                     ) : filtered.length === 0 ? (
                       <tr>
-                        <td colSpan={3} className="simple-empty">مخاطبی برای نمایش وجود ندارد.</td>
+                        <td colSpan={5} className="simple-empty">مخاطبی برای نمایش وجود ندارد.</td>
                       </tr>
                     ) : (
                       filtered.map((contact) => (
                         <tr key={contact.id}>
                           <td>{contact.name}</td>
+                          <td>{contact.title || '—'}</td>
                           <td className="ltr-cell">{contact.phone}</td>
+                          <td className="contact-description-cell">{contact.description || '—'}</td>
                           <td>
                             <div className="row-actions">
                               <button
@@ -370,7 +400,12 @@ export function ContactsPage() {
                                 className="btn btn-warning btn-sm"
                                 onClick={() => {
                                   setEditingId(contact.id)
-                                  setContactForm({ name: contact.name, phone: contact.phone })
+                                  setContactForm({
+                                    name: contact.name,
+                                    phone: contact.phone,
+                                    title: contact.title || '',
+                                    description: contact.description || '',
+                                  })
                                 }}
                               >
                                 ویرایش

@@ -41,7 +41,7 @@ function fetch_group_row(int $id): ?array
 function fetch_contact_row(int $id): ?array
 {
     $stmt = db()->prepare(
-        'SELECT c.id, c.group_id, c.name, c.phone, c.created_at, g.name AS group_name
+        'SELECT c.id, c.group_id, c.name, c.phone, c.title, c.description, c.created_at, g.name AS group_name
          FROM ati_contacts c
          INNER JOIN ati_contact_groups g ON g.id = c.group_id
          WHERE c.id = ?
@@ -97,6 +97,8 @@ function public_contact(array $row): array
         'group_id' => (int) $row['group_id'],
         'name' => (string) $row['name'],
         'phone' => (string) $row['phone'],
+        'title' => (string) ($row['title'] ?? ''),
+        'description' => (string) ($row['description'] ?? ''),
         'group_name' => (string) ($row['group_name'] ?? ''),
     ];
 }
@@ -124,6 +126,22 @@ function validate_contact_fields(string $name, string $phone): string
         json_error('شماره موبایل معتبر نیست. شماره باید ۱۱ رقم و با ۰۹ شروع شود.', 422, 'validation');
     }
     return $normalized;
+}
+
+function validate_contact_title(string $title): string
+{
+    if (mb_strlen($title) > 120) {
+        json_error('عنوان مخاطب طولانی است.', 422, 'validation');
+    }
+    return $title;
+}
+
+function validate_contact_description(string $description): string
+{
+    if (mb_strlen($description) > 2000) {
+        json_error('توضیحات مخاطب طولانی است.', 422, 'validation');
+    }
+    return $description;
 }
 
 function list_groups(): array

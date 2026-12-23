@@ -24,7 +24,7 @@ try {
         }
 
         $stmt = db()->prepare(
-            'SELECT c.id, c.group_id, c.name, c.phone, c.created_at, g.name AS group_name
+            'SELECT c.id, c.group_id, c.name, c.phone, c.title, c.description, c.created_at, g.name AS group_name
              FROM ati_contacts c
              INNER JOIN ati_contact_groups g ON g.id = c.group_id
              WHERE c.group_id = ?
@@ -142,9 +142,11 @@ try {
         }
         $name = request_value('name', $json);
         $phone = validate_contact_fields($name, request_value('phone', $json));
+        $title = validate_contact_title(request_value('title', $json));
+        $description = validate_contact_description(request_value('description', $json));
 
-        $stmt = db()->prepare('INSERT INTO ati_contacts (group_id, name, phone) VALUES (?, ?, ?)');
-        $stmt->bind_param('iss', $groupId, $name, $phone);
+        $stmt = db()->prepare('INSERT INTO ati_contacts (group_id, name, phone, title, description) VALUES (?, ?, ?, ?, ?)');
+        $stmt->bind_param('issss', $groupId, $name, $phone, $title, $description);
         $stmt->execute();
         $id = (int) $stmt->insert_id;
         $stmt->close();
@@ -164,6 +166,8 @@ try {
                 'group_id' => $groupId,
                 'name' => $name,
                 'phone' => $phone,
+                'title' => $title,
+                'description' => $description,
                 'group_name' => (string) $group['name'],
             ]),
         ]);
@@ -185,9 +189,11 @@ try {
         }
         $name = request_value('name', $json);
         $phone = validate_contact_fields($name, request_value('phone', $json));
+        $title = validate_contact_title(request_value('title', $json));
+        $description = validate_contact_description(request_value('description', $json));
 
-        $stmt = db()->prepare('UPDATE ati_contacts SET group_id = ?, name = ?, phone = ? WHERE id = ?');
-        $stmt->bind_param('issi', $groupId, $name, $phone, $id);
+        $stmt = db()->prepare('UPDATE ati_contacts SET group_id = ?, name = ?, phone = ?, title = ?, description = ? WHERE id = ?');
+        $stmt->bind_param('issssi', $groupId, $name, $phone, $title, $description, $id);
         $stmt->execute();
         $stmt->close();
 

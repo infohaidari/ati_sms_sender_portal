@@ -225,6 +225,8 @@ export type PhoneContact = {
   group_id: number
   name: string
   phone: string
+  title?: string
+  description?: string
   group_name?: string
 }
 
@@ -232,6 +234,8 @@ export type ContactPayload = {
   group_id: number
   name: string
   phone: string
+  title?: string
+  description?: string
 }
 
 export type SendSinglePayload = {
